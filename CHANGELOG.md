@@ -2,6 +2,14 @@
 
 Todas las versiones siguen [Semantic Versioning](https://semver.org/lang/es/). Las etiquetas de git llevan prefijo `v` (`v2.0.0`), que es la versión que se pide a JitPack.
 
+## [2.4.0] — 2026-11-29
+
+Versión menor: todo es nuevo o compatible.
+
+### Añadido
+
+- **`DiscordWebhook`** (`utils`): un mensaje de webhook de Discord leído de un YAML (`read`), con contenido, un embed (título, descripción, color, autor, miniatura, imagen, campos, pie y marca de tiempo) y las menciones que avisan (`users` y `roles` por defecto, nunca `@everyone` si no se pide). Sustituye placeholders, construye el JSON con Gson (los valores no pueden romperlo), corta los textos a los límites de Discord y envía con `java.net.http` en el ejecutor que se le da (`send`). `payload` devuelve el JSON y `escape` escapa el markdown de Discord en un valor.
+
 ## [2.3.0] — 2026-11-24
 
 Versión menor: todo es nuevo o compatible.

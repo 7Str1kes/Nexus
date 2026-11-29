@@ -2,7 +2,7 @@
 
 Nexus es la librería común de los plugins `GL-*` para Paper. No es un plugin: cada plugin la empaqueta (shade) dentro de su jar y usa su propia copia. Como Paper resuelve primero las clases del jar de cada plugin, el estado estático de Nexus (prefijo de consola, mensajes de comandos...) es independiente en cada plugin.
 
-Versión actual: **2.3.0**. Cambios por versión en `CHANGELOG.md`.
+Versión actual: **2.4.0**. Cambios por versión en `CHANGELOG.md`.
 
 ## Índice
 
@@ -19,7 +19,7 @@ Versión actual: **2.3.0**. Cambios por versión en `CHANGELOG.md`.
 11. [Duraciones](#11-duraciones)
 12. [Efectos y registros](#12-efectos-y-registros)
 13. [Jugadores, eventos y acciones](#13-jugadores-eventos-y-acciones)
-14. [Integraciones opcionales: Vault, PlaceholderAPI y WorldGuard](#14-integraciones-opcionales-vault-placeholderapi-y-worldguard)
+14. [Integraciones opcionales: Vault, PlaceholderAPI y WorldGuard](#14-integraciones-opcionales-vault-placeholderapi-y-worldguard) (y webhooks de Discord)
 15. [Proxy](#15-proxy)
 16. [nexus-storage](#16-nexus-storage)
 17. [nexus-network](#17-nexus-network)
@@ -41,7 +41,7 @@ Se publica en JitPack como build multimódulo:
 ```toml
 # gradle/libs.versions.toml
 [versions]
-nexus = "v2.3.0"
+nexus = "v2.4.0"
 
 [libraries]
 nexus-core = { module = "com.github.7Str1kes.Nexus:nexus-core", version.ref = "nexus" }
@@ -583,6 +583,44 @@ WorldGuardHook.regionsAt(location); WorldGuardHook.inAny(player, List.of("spawn"
 ```
 
 Sin WorldGuard, `canBuild` devuelve `true`, `denied` e `inAny` devuelven `false` y `state` vacío. Hay que declarar `softdepend: [WorldGuard]`.
+
+### Webhooks de Discord
+
+`DiscordWebhook` lee un mensaje de webhook de un YAML (contenido, un embed y qué menciones avisan) y lo envía con el cliente HTTP de Java, sin dependencias nuevas:
+
+```yaml
+duplicated:
+  url: ""                              # vacío = desactivado
+  username: "Server"                   # opcional
+  avatar-url: ""                       # opcional
+  content: "<@&123456789>"             # opcional; una lista se une con saltos de línea
+  allowed-mentions: [users, roles]     # users, roles, everyone (por defecto users y roles)
+  embed:
+    title: "{player} did something"
+    url: ""
+    description: ["line one", "line two"]
+    color: "#E74C3C"                   # #RRGGBB o un nombre de color
+    author: { name: "{player}", url: "", icon-url: "https://mc-heads.net/avatar/{player}" }
+    thumbnail: ""
+    image: ""
+    fields:
+      - { name: "World", value: "{world}", inline: true }
+    footer: { text: "{server}", icon-url: "" }
+    timestamp: true
+```
+
+```java
+List<String> problems = new ArrayList<>();
+DiscordWebhook hook = DiscordWebhook.read(config.getConfigurationSection("duplicated"), problems);
+Futures.log(hook.send(executors.io(), "player", DiscordWebhook.escape(player.getName()), "world", world),
+        "DupeLogService#report");
+hook.payload("player", "Steve");     // Optional<String> con el JSON, para tests
+```
+
+- Los placeholders son los de `Placeholders.apply` (`{x}` y `%x%`). Los valores se meten en el JSON con Gson, así que nunca lo rompen; `DiscordWebhook.escape` escapa el markdown de Discord en un valor (nombres con `_`).
+- Los textos se cortan a los límites de Discord (2000 el contenido, 256 el título, 4096 la descripción, 25 campos...). Un campo vacío se envía como espacio de ancho cero, que Discord acepta.
+- `send` sustituye en el hilo que llama y hace la petición en el ejecutor que se le pasa (nunca el principal). Si está desactivado o no hay nada que enviar, devuelve un futuro ya completado; si Discord responde con un error, el futuro falla con `UncheckedIOException` y el código y la respuesta de Discord.
+- `read` añade a `problems` una URL que no es `http(s)` (y deja el webhook desactivado), un color desconocido y un tipo de mención desconocido.
 
 ## 15. Proxy
 
