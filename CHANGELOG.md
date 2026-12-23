@@ -2,6 +2,19 @@
 
 Todas las versiones siguen [Semantic Versioning](https://semver.org/lang/es/). Las etiquetas de git llevan prefijo `v` (`v2.0.0`), que es la versión que se pide a JitPack.
 
+## [2.6.0] — 2026-12-23
+
+### Añadido
+
+- **`DatabaseSettings.as(tipo)`**: los mismos ajustes de `database.yml` leídos para otro motor, para un comando que copia los datos del motor configurado a otro distinto.
+- **`JdbcParameters`**: `sanitize` quita de los parámetros extra de la URL las opciones del driver que permiten ejecutar código o leer archivos del servidor (`autoDeserialize`, `allowLoadLocalInfile`, `queryInterceptors`...) y las que ya pone `database.yml` (como `useSSL`), avisando de cada una; `requireHost` y `requireDatabase` rechazan un host o un nombre de base de datos con sintaxis de URL.
+- **`postgresql.extra-parameters`** en `database.yml`, igual que `mysql.extra-parameters`.
+
+### Cambiado
+
+- **`DatabaseSettings.openPool`** pasa `mysql.extra-parameters` y `postgresql.extra-parameters` por `JdbcParameters` y valida el host y el nombre de la base de datos; un valor rechazado lanza `IllegalArgumentException`, y `failure(e)` dice cuál arreglar.
+- **`ConnectionHints`**: el aviso de MySQL 8 sin TLS nombra `use-ssl`, la clave actual.
+
 ## [2.5.0] — 2026-12-23
 
 Versión menor: todo es nuevo o compatible. Recoge lo que repetían los plugins según la auditoría de diciembre.

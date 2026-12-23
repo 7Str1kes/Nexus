@@ -1,6 +1,7 @@
 package org.glstudio.nexus.storage;
 
 import com.zaxxer.hikari.HikariDataSource;
+import org.glstudio.nexus.utils.LoggerUtils;
 import org.glstudio.nexus.utils.ResolvedConfig;
 
 import java.io.File;
@@ -19,10 +20,13 @@ import java.util.function.Consumer;
  * connect-timeout: 10     # seconds
  * sqlite: {file: bounties.db}
  * h2: {file: bounties}
- * mysql: {host, port, database, username, password, use-ssl, pool-size}   # also mariadb
- * postgresql: {host, port, database, username, password, pool-size}
+ * mysql: {host, port, database, username, password, use-ssl, pool-size, extra-parameters}   # also mariadb
+ * postgresql: {host, port, database, username, password, use-ssl, pool-size, extra-parameters}
  * mongo: {uri, database}
  * </pre>
+ *
+ * <p>The hosts, database names and extra parameters go through {@link JdbcParameters}: what would change
+ * the URL is refused, and dangerous driver options are left out with a warning.
  */
 public final class DatabaseSettings {
 
@@ -48,6 +52,19 @@ public final class DatabaseSettings {
                 .filter(parsed -> parsed != DatabaseType.YAML)
                 .orElse(DatabaseType.SQLITE);
         return new DatabaseSettings(config, defaults, type);
+    }
+
+    /**
+     * Returns these settings read for another backend, from the same file: for a command that copies the
+     * data from the configured backend into a different one.
+     *
+     * @param other the backend
+     * @return the settings of that backend
+     * @throws IllegalArgumentException if it is {@code yaml}, which is not a database
+     */
+    public DatabaseSettings as(DatabaseType other) {
+        if (other == DatabaseType.YAML) throw new IllegalArgumentException("yaml is not a database backend");
+        return new DatabaseSettings(config, defaults, other);
     }
 
     /**
@@ -109,6 +126,7 @@ public final class DatabaseSettings {
      * @return the pool
      * @throws SQLException if the data folder cannot be made or the pool cannot open
      * @throws IllegalStateException if the type is Mongo
+     * @throws IllegalArgumentException if a host or database name is not a plain one
      */
     public HikariDataSource openPool(File dataFolder) throws SQLException {
         return openPool(dataFolder, JdbcTuning.none());
@@ -123,6 +141,7 @@ public final class DatabaseSettings {
      * @return the pool
      * @throws SQLException if the data folder cannot be made or the pool cannot open
      * @throws IllegalStateException if the type is Mongo
+     * @throws IllegalArgumentException if a host or database name is not a plain one
      */
     public HikariDataSource openPool(File dataFolder, JdbcTuning tuning) throws SQLException {
         String folder = defaults.fileFolder() == null ? "" : defaults.fileFolder();
@@ -138,15 +157,16 @@ public final class DatabaseSettings {
             case H2 -> DataSources.create(DataSources.h2Url(new File(data, config.getString("h2.file", defaults.file())),
                             extra.isEmpty() ? "DB_CLOSE_DELAY=-1" : "DB_CLOSE_DELAY=-1;" + extra), null, null,
                     tuning.pool(type, options.maximumPoolSize(4).driver("org.h2.Driver")), tuning.mergedProperties(type, Map.of()));
-            case MYSQL, MARIADB -> DataSources.create(withParameters(withParameters(DataSources.mysqlUrl(
-                                    config.getString("mysql.host", "localhost"), config.getInt("mysql.port", 3306),
-                                    config.getString("mysql.database", defaults.database()),
-                                    config.getBoolean("mysql.use-ssl", true)),
-                            config.getString("mysql.extra-parameters", "")), extra),
+            case MYSQL, MARIADB -> DataSources.create(withParameters(withServerParameters(DataSources.mysqlUrl(
+                                    JdbcParameters.requireHost(config.getString("mysql.host", "localhost"), "mysql.host"),
+                                    config.getInt("mysql.port", 3306),
+                                    JdbcParameters.requireDatabase(config.getString("mysql.database", defaults.database()),
+                                            "mysql.database"),
+                                    config.getBoolean("mysql.use-ssl", true)), "mysql"), extra),
                     config.getString("mysql.username", "root"), config.getString("mysql.password", ""),
                     tuning.pool(type, options.maximumPoolSize(Math.max(2, config.getInt("mysql.pool-size", 6)))
                             .driver("com.mysql.cj.jdbc.Driver")), tuning.mergedProperties(type, Map.of()));
-            case POSTGRESQL -> DataSources.create(withParameters(postgresUrl(), extra),
+            case POSTGRESQL -> DataSources.create(withParameters(withServerParameters(postgresUrl(), "postgresql"), extra),
                     config.getString("postgresql.username", "postgres"), config.getString("postgresql.password", ""),
                     tuning.pool(type, options.maximumPoolSize(Math.max(2, config.getInt("postgresql.pool-size", 6)))
                             .driver("org.postgresql.Driver")), tuning.mergedProperties(type, Map.of()));
@@ -155,11 +175,20 @@ public final class DatabaseSettings {
     }
 
     private String postgresUrl() {
-        String url = DataSources.postgresUrl(config.getString("postgresql.host", "localhost"),
-                config.getInt("postgresql.port", 5432), config.getString("postgresql.database", defaults.database()));
+        String url = DataSources.postgresUrl(
+                JdbcParameters.requireHost(config.getString("postgresql.host", "localhost"), "postgresql.host"),
+                config.getInt("postgresql.port", 5432),
+                JdbcParameters.requireDatabase(config.getString("postgresql.database", defaults.database()),
+                        "postgresql.database"));
         if (!config.isSet("postgresql.use-ssl")) return url;
         boolean ssl = config.getBoolean("postgresql.use-ssl", false);
         return url + "?ssl=" + ssl + (ssl ? "&sslmode=require" : "&sslmode=disable");
+    }
+
+    /** Adds the server's {@code <section>.extra-parameters}, without what {@link JdbcParameters} refuses. */
+    private String withServerParameters(String url, String section) {
+        return withParameters(url, JdbcParameters.sanitize(config.getString(section + ".extra-parameters", ""), url,
+                section + ".extra-parameters", message -> LoggerUtils.logWarn("database.yml " + message)));
     }
 
     private static String withParameters(String url, String extra) {

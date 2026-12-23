@@ -20,6 +20,10 @@ public final class ConnectionHints {
      * @return the hint, or {@code "See the cause below."} if nothing specific applies
      */
     public static String describe(Throwable error, String section) {
+        // A value of database.yml that was refused before connecting: its message already says which.
+        if (Diagnostics.rootCause(error) instanceof IllegalArgumentException refused) {
+            return "Fix database.yml: " + refused.getMessage();
+        }
         String message = String.valueOf(Diagnostics.rootCause(error).getMessage()).toLowerCase(Locale.ROOT);
         String prefix = section == null || section.isBlank() ? "" : section + ".";
 
@@ -41,7 +45,7 @@ public final class ConnectionHints {
                     + "plugin.yml, which needs the server to have internet access on first run.";
         }
         if (message.contains("public key retrieval")) {
-            return "MySQL 8 refused the connection over plain TCP. Set " + prefix + "useSSL to true, or allow "
+            return "MySQL 8 refused the connection over plain TCP. Set " + prefix + "use-ssl to true, or allow "
                     + "public key retrieval on the server.";
         }
         if (message.contains("database is locked") || message.contains("file is locked")

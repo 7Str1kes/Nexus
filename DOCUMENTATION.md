@@ -2,7 +2,7 @@
 
 Nexus es la librería común de los plugins `GL-*` para Paper. No es un plugin: cada plugin la empaqueta (shade) dentro de su jar y usa su propia copia. Como Paper resuelve primero las clases del jar de cada plugin, el estado estático de Nexus (prefijo de consola, mensajes de comandos...) es independiente en cada plugin.
 
-Versión actual: **2.5.0**. Cambios por versión en `CHANGELOG.md`.
+Versión actual: **2.6.0**. Cambios por versión en `CHANGELOG.md`.
 
 ## Índice
 
@@ -41,7 +41,7 @@ Se publica en JitPack como build multimódulo:
 ```toml
 # gradle/libs.versions.toml
 [versions]
-nexus = "v2.5.0"
+nexus = "v2.6.0"
 
 [libraries]
 nexus-core = { module = "com.github.7Str1kes.Nexus:nexus-core", version.ref = "nexus" }
@@ -798,6 +798,10 @@ try {
 ```
 
 `DatabaseSettings.warnIfUnsupported(type, LoggerUtils::logWarn)` es el aviso de `ConfigValidator` para un `type` desconocido.
+
+`settings.as(DatabaseType.MYSQL)` da los ajustes de otro motor del mismo archivo, para un comando que copia los datos
+de un motor a otro. Los hosts, los nombres de base de datos y los `extra-parameters` pasan por `JdbcParameters`: lo que
+cambiaría la URL se rechaza, y las opciones peligrosas del driver se quitan con un aviso.
 
 Lo que un plugin añade a cada motor (parámetros de la URL, propiedades del driver, ajustes del pool que lee de su
 propio archivo) va en un `JdbcTuning` que se pasa a `openPool`:
