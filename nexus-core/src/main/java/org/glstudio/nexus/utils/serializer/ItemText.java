@@ -9,7 +9,9 @@ import java.util.Locale;
 /**
  * Writes one item as text for a database row or a file: a plain item as its material name, anything
  * with meta encoded with {@link ItemCodec}, so rows stay readable by hand for common items. The
- * amount is not kept: a decoded item is always one.
+ * amount is not kept: a decoded item is always one. To store a stack with its amount (a delivery, a
+ * reward, anything handed back to a player), use {@code ItemCodec.paper().encode(item, true)} and
+ * {@link ItemCodec#decode(String)} instead.
  */
 public final class ItemText {
 
@@ -19,7 +21,8 @@ public final class ItemText {
     }
 
     /**
-     * Writes an item.
+     * Writes an item, without its amount: {@link #decode(String)} gives back one. To keep the amount,
+     * use {@code ItemCodec.paper().encode(item, true)}.
      *
      * @param item the item
      * @return its material name, or the encoded item

@@ -2,6 +2,48 @@
 
 Todas las versiones siguen [Semantic Versioning](https://semver.org/lang/es/). Las etiquetas de git llevan prefijo `v` (`v2.0.0`), que es la versión que se pide a JitPack.
 
+## [2.5.0] — 2026-12-23
+
+Versión menor: todo es nuevo o compatible. Recoge lo que repetían los plugins según la auditoría de diciembre.
+
+### Añadido
+
+- **Apagar ítems de los menús** (`MenuConfig.isDisabled`): un ítem, el relleno o la sección `extra` se apagan dándoles un valor que no es una sección (`none`, `false`, `off`) o con `enabled: false`. Antes, borrar un ítem del archivo del servidor no lo quitaba, porque se leía del jar. `has`, `slot`, `slots`, `put`, `putGated`, `putExtras`, `pageControls` y `filler` lo respetan.
+- **Relleno automático**: `Menu.setFiller(item)` pinta el relleno después de cada `render()` en los huecos sin botón, salvo `fillerSkips()` (contenido de las listas, huecos de depósito). `MenuConfig.filler()` lee la sección `filler`.
+- **`ConfirmMenu.fromConfig`**: el diálogo desde un YAML (o desde una sección de otro menú, con `fromConfig(..., raíz, ...)`) (`title`, `size`, `filler`, `items.display/confirm/cancel` con `slot` o `slots`, `extra`), con `Builder.button(huecos, ítem, acción)` para botones que no deciden (ver el contenido), `Builder.onConfirm`, `onCancel`, `onClosed` (cerrar sin decidir, si no es lo mismo que cancelar), `display(item)` y `filler`.
+- **`MenuConfigUtils.parseSlots(section, path, onInvalid)`**: avisa de lo que no es un hueco.
+- **`Players.knownLookup(io)`** (solo jugadores que ya entraron), **`Players.resolveNameOrUuid(input, io)`** y **`Players.parseUuid`**.
+- **`DateFormats`**: formatos de fecha de la configuración como `DateTimeFormatter` con zona (y, si hace falta, idioma para los nombres de meses y días).
+- **`ShortIds`**: códigos cortos legibles (`next`, `parse`).
+- **`ItemNames`**: nombre de un ítem en MiniMessage o en texto plano.
+- **`StoredInventorySessions`** y **`StoredInventoryRepository`** (`modules.inventory`): inventarios de base de datos compartidos, con bloqueo entre servidores y guardado en el tick siguiente a cada cambio. Salen de GL-Vaults.
+- **`ExchangeWindow`** y **`ExchangeWindowListener`** (`modules.exchange`): ventana de intercambio entre dos jugadores que mueve los objetos ella misma. Sale de GL-Trade.
+- **`HttpJson`**: llamadas a APIs JSON con `java.net.http`.
+- **`LanguageFile.legacyText(viewer, texto|líneas, pares...)`**: un texto ya conocido (una línea de menú) en cadena legacy con `§`, para APIs que aún piden cadenas. **`LanguageFile.broadcastTo(permiso, clave, pares...)`**: un anuncio solo para quien tiene un permiso (y la consola). **`LanguageFile.broadcastLines(clave, pares...)`**: un anuncio de una o varias líneas para todos.
+- **`VaultEconomy.canAfford(jugador, coste)`** y **`charge(jugador, coste)`**: costes que son gratis sin economía o si no son positivos (lo que hacían los `EconomyManager` de GL-Generators, GL-Islands, GL-Marriage y GL-Sellwands).
+- **`JdbcTuning.pool(tipo, ajuste)`**: ajustes del pool que el plugin lee de su archivo (conexiones en espera, tiempos, detección de fugas) aplicados por `DatabaseSettings.openPool`.
+- **`JdbcTuning`** y **`DatabaseSettings.openPool(carpeta, tuning)`**: parámetros de URL y propiedades del driver propias de un plugin por backend, para que uno que pasa a Nexus se conecte igual que antes (H2 en modo PostgreSQL, el `busy_timeout` de SQLite...).
+- **`DatabaseMigrations`** (`nexus-storage`): pasos de `ConfigMigrator` que llevan un `database.yml` antiguo al formato común: `fromSettingsLayout` (`settings.mysql.ip-address`, `auth.username`, Mongo `MANUAL`...) y `fromFlatLayout` (`mysql.useSSL`, Mongo con `host` y `auth`), sin perder valores. `mongoUri` construye la URI con usuario y contraseña codificados.
+- **`PacketBus`** (`nexus-network`): la conexión a Redis, su canal y los paquetes firmados en un objeto (`connect`, `subscribe`, `publish`, `close`), con lo que hacía a mano el `RedisService` de cada plugin. Un mensaje falsificado o ilegible se registra y nunca llega al plugin.
+- **`MenuMigrations`**: pasos de `ConfigMigrator` para llevar un menú antiguo al formato común: `fillerToSection` (`filler-material`, `fill-item`… a una sección `filler`), `keepWithoutFiller` (`filler: none` en los servidores que no tenían relleno) y `moveToItems` (botones de la raíz o de `buttons` a `items`).
+- **`ButtonBuilder.texture(base64)`** y la clave **`texture`** de los ítems de `MenuConfig`: una cabeza con la piel de un valor Base64 (el `basehead-` de DeluxeMenus). Sale de GL-AuctionHouse.
+
+### Cambiado
+
+- **`StorageDefaults`** tiene `fileFolder` y `withFileFolder(carpeta)`: la carpeta de los archivos de SQLite y H2 (`data` por defecto; `""` para la carpeta del plugin, donde los tenían los plugins antiguos). El constructor de cuatro valores y `of` siguen igual.
+- **`DatabaseSettings.openPool`** usa esa carpeta, añade `mysql.extra-parameters` a la URL de MySQL y MariaDB, y `postgresql.use-ssl` (si está puesto) a la de PostgreSQL.
+- **`Placeholders.apply`**: un valor `null` se escribe vacío, no `null`.
+- **`MenuConfigUtils.parseSlots`** acepta textos con varios huecos o rangos separados por comas (`"10-16, 19-25"`); antes los descartaba en silencio y el menú usaba todas las filas menos la última.
+- **`MenuSupport.slots`** lee el valor del jar si el archivo del servidor no lo tiene, y avisa una vez en consola de lo que no entiende, de los huecos fuera del menú y de un valor sin ningún hueco útil.
+- **`ConfirmMenu`** no coloca el botón de confirmar o cancelar si no tiene ítem.
+- **`InventoryUtils.hasSpace(Inventory, ItemStack)`** y **`hasSpace(Inventory, List)`** solo cuentan los huecos que llena `addItem` (`getStorageContents()`). Antes contaban la armadura y la mano izquierda de un jugador: con el inventario lleno y sin armadura decían que había hueco, y lo que no cabía acababa en el suelo. La de un ítem acepta además pilas de más de un stack.
+- El Javadoc de **`ItemText`** y su sección de `DOCUMENTATION.md` avisan de que no guarda la cantidad y remiten a `ItemCodec`.
+
+### Corregido
+
+- **`ConfigFile.set`** y **`createSection`** escriben siempre en el archivo del servidor. Desde 2.0.0, `set("a.b", v)` en un archivo sin la sección `a` que el jar sí trae escribía en la copia del jar (porque Bukkit recorre la ruta con `getConfigurationSection`, que la toma prestada del jar) y el valor no llegaba al disco. Afectaba a las migraciones que crean secciones nuevas (por ejemplo `DatabaseMigrations.fromSettingsLayout`) y a cualquier escritura así.
+- Los pasos de **`ConfigMigrator`** ven solo el archivo del servidor: una sección que el archivo no tiene es `null`, no la del jar.
+
 ## [2.4.0] — 2026-11-29
 
 Versión menor: todo es nuevo o compatible.

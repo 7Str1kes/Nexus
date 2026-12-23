@@ -208,6 +208,34 @@ public class LanguageFile {
     }
 
     /**
+     * Renders already-known text, such as a menu line, to a legacy string with {@code §} codes, for
+     * APIs that still take strings.
+     *
+     * @param viewer the player PlaceholderAPI resolves against, may be {@code null}
+     * @param text   the text, may be {@code null}
+     * @param pairs  alternating tokens and values
+     * @return the text, empty for {@code null}
+     */
+    public String legacyText(@Nullable OfflinePlayer viewer, @Nullable String text, Object... pairs) {
+        return text == null ? "" : CC.legacy(render(viewer, text, pairs));
+    }
+
+    /**
+     * Renders already-known lines to legacy strings, like {@link #legacyText(OfflinePlayer, String, Object...)}.
+     *
+     * @param viewer the player PlaceholderAPI resolves against, may be {@code null}
+     * @param lines  the lines, may be {@code null}
+     * @param pairs  alternating tokens and values
+     * @return a new list, empty for {@code null}
+     */
+    public List<String> legacyText(@Nullable OfflinePlayer viewer, @Nullable List<String> lines, Object... pairs) {
+        List<String> result = new ArrayList<>();
+        if (lines == null) return result;
+        for (String line : lines) result.add(legacyText(viewer, line, pairs));
+        return result;
+    }
+
+    /**
      * Sends {@code key} with prefix. Missing or blank messages are not sent, which lets an
      * administrator silence a message by emptying it.
      *
@@ -278,6 +306,34 @@ public class LanguageFile {
             player.sendMessage(papi ? render(player, prefix() + template, pairs) : message);
         }
         Bukkit.getConsoleSender().sendMessage(message);
+    }
+
+
+    /**
+     * Sends {@code key} to every online player and the console like {@link #sendLines}: a list is sent
+     * line by line, a single message with the prefix.
+     *
+     * @param key   the key
+     * @param pairs alternating tokens and values
+     */
+    public void broadcastLines(String key, Object... pairs) {
+        for (Player online : Bukkit.getOnlinePlayers()) sendLines(online, key, pairs);
+        sendLines(Bukkit.getConsoleSender(), key, pairs);
+    }
+
+    /**
+     * Sends {@code key} with prefix to the console and to every online player with {@code permission},
+     * such as announcements only some players opt in to.
+     *
+     * @param permission the permission a player needs to receive it
+     * @param key        the key
+     * @param pairs      alternating tokens and values
+     */
+    public void broadcastTo(String permission, String key, Object... pairs) {
+        for (Player online : Bukkit.getOnlinePlayers()) {
+            if (online.hasPermission(permission)) send(online, key, pairs);
+        }
+        send(Bukkit.getConsoleSender(), key, pairs);
     }
 
     /**

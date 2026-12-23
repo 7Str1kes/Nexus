@@ -170,4 +170,30 @@ public final class VaultEconomy {
         if (!isAvailable()) return EconomyResult.failed("No economy provider");
         return VaultBridge.deposit(player, value);
     }
+
+    /**
+     * Returns whether a player can pay a cost, for plugins whose costs are skipped without an economy:
+     * a cost of {@code 0} or less, or a server without an economy provider, is always affordable.
+     *
+     * @param player the player
+     * @param cost   the cost
+     * @return {@code true} if the player can pay it or it is free
+     */
+    public boolean canAfford(OfflinePlayer player, double cost) {
+        if (!isAvailable() || !(cost > 0)) return true;
+        return has(player, cost);
+    }
+
+    /**
+     * Takes a cost from a player, for plugins whose costs are skipped without an economy: a cost of
+     * {@code 0} or less, or a server without an economy provider, is free and nothing is taken.
+     *
+     * @param player the player
+     * @param cost   the cost
+     * @return {@code true} if it was paid or free, {@code false} if the player could not pay it
+     */
+    public boolean charge(OfflinePlayer player, double cost) {
+        if (!isAvailable() || !(cost > 0)) return true;
+        return has(player, cost) && withdraw(player, cost).success();
+    }
 }

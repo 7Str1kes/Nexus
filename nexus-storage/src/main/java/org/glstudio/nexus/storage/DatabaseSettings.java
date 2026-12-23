@@ -100,7 +100,10 @@ public final class DatabaseSettings {
     }
 
     /**
-     * Opens the SQL pool. SQLite and H2 files go in {@code <dataFolder>/data}.
+     * Opens the SQL pool. SQLite and H2 files go in {@code <dataFolder>/data}, or the folder of
+     * {@link StorageDefaults#fileFolder()}. For MySQL and MariaDB, {@code mysql.extra-parameters} (such as
+     * {@code serverTimezone=UTC}) is added to the connection URL; for PostgreSQL, {@code postgresql.use-ssl}
+     * when it is set.
      *
      * @param dataFolder the plugin's folder
      * @return the pool
@@ -108,29 +111,62 @@ public final class DatabaseSettings {
      * @throws IllegalStateException if the type is Mongo
      */
     public HikariDataSource openPool(File dataFolder) throws SQLException {
-        File data = new File(dataFolder, "data");
+        return openPool(dataFolder, JdbcTuning.none());
+    }
+
+    /**
+     * Opens the SQL pool like {@link #openPool(File)}, adding the plugin's own URL parameters and driver
+     * properties.
+     *
+     * @param dataFolder the plugin's folder
+     * @param tuning     what the plugin adds to each backend
+     * @return the pool
+     * @throws SQLException if the data folder cannot be made or the pool cannot open
+     * @throws IllegalStateException if the type is Mongo
+     */
+    public HikariDataSource openPool(File dataFolder, JdbcTuning tuning) throws SQLException {
+        String folder = defaults.fileFolder() == null ? "" : defaults.fileFolder();
+        File data = folder.isBlank() ? dataFolder : new File(dataFolder, folder);
         if (!data.exists() && !data.mkdirs()) throw new SQLException("Could not create " + data.getPath());
         PoolOptions options = PoolOptions.named(defaults.pluginName() + "-" + type.id());
+        String extra = tuning.urlParameters(type);
         return switch (type) {
             case SQLITE -> DataSources.create(DataSources.sqliteUrl(new File(data,
                             config.getString("sqlite.file", defaults.file() + ".db"))), null, null,
-                    options.maximumPoolSize(1).driver("org.sqlite.JDBC"), Map.of("journal_mode", "WAL"));
+                    tuning.pool(type, options.maximumPoolSize(1).driver("org.sqlite.JDBC")),
+                    tuning.mergedProperties(type, Map.of("journal_mode", "WAL")));
             case H2 -> DataSources.create(DataSources.h2Url(new File(data, config.getString("h2.file", defaults.file())),
-                    "DB_CLOSE_DELAY=-1"), null, null, options.maximumPoolSize(4).driver("org.h2.Driver"));
-            case MYSQL, MARIADB -> DataSources.create(DataSources.mysqlUrl(config.getString("mysql.host", "localhost"),
-                            config.getInt("mysql.port", 3306), config.getString("mysql.database", defaults.database()),
-                            config.getBoolean("mysql.use-ssl", true)),
+                            extra.isEmpty() ? "DB_CLOSE_DELAY=-1" : "DB_CLOSE_DELAY=-1;" + extra), null, null,
+                    tuning.pool(type, options.maximumPoolSize(4).driver("org.h2.Driver")), tuning.mergedProperties(type, Map.of()));
+            case MYSQL, MARIADB -> DataSources.create(withParameters(withParameters(DataSources.mysqlUrl(
+                                    config.getString("mysql.host", "localhost"), config.getInt("mysql.port", 3306),
+                                    config.getString("mysql.database", defaults.database()),
+                                    config.getBoolean("mysql.use-ssl", true)),
+                            config.getString("mysql.extra-parameters", "")), extra),
                     config.getString("mysql.username", "root"), config.getString("mysql.password", ""),
-                    options.maximumPoolSize(Math.max(2, config.getInt("mysql.pool-size", 6)))
-                            .driver("com.mysql.cj.jdbc.Driver"));
-            case POSTGRESQL -> DataSources.create(DataSources.postgresUrl(
-                            config.getString("postgresql.host", "localhost"), config.getInt("postgresql.port", 5432),
-                            config.getString("postgresql.database", defaults.database())),
+                    tuning.pool(type, options.maximumPoolSize(Math.max(2, config.getInt("mysql.pool-size", 6)))
+                            .driver("com.mysql.cj.jdbc.Driver")), tuning.mergedProperties(type, Map.of()));
+            case POSTGRESQL -> DataSources.create(withParameters(postgresUrl(), extra),
                     config.getString("postgresql.username", "postgres"), config.getString("postgresql.password", ""),
-                    options.maximumPoolSize(Math.max(2, config.getInt("postgresql.pool-size", 6)))
-                            .driver("org.postgresql.Driver"));
+                    tuning.pool(type, options.maximumPoolSize(Math.max(2, config.getInt("postgresql.pool-size", 6)))
+                            .driver("org.postgresql.Driver")), tuning.mergedProperties(type, Map.of()));
             default -> throw new IllegalStateException(type + " is not a SQL backend");
         };
+    }
+
+    private String postgresUrl() {
+        String url = DataSources.postgresUrl(config.getString("postgresql.host", "localhost"),
+                config.getInt("postgresql.port", 5432), config.getString("postgresql.database", defaults.database()));
+        if (!config.isSet("postgresql.use-ssl")) return url;
+        boolean ssl = config.getBoolean("postgresql.use-ssl", false);
+        return url + "?ssl=" + ssl + (ssl ? "&sslmode=require" : "&sslmode=disable");
+    }
+
+    private static String withParameters(String url, String extra) {
+        String parameters = extra == null ? "" : extra.trim();
+        while (parameters.startsWith("?") || parameters.startsWith("&")) parameters = parameters.substring(1);
+        if (parameters.isEmpty()) return url;
+        return url + (url.contains("?") ? "&" : "?") + parameters;
     }
 
     /**

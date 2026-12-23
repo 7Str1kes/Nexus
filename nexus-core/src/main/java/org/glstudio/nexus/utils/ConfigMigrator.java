@@ -13,7 +13,8 @@ import java.util.function.Consumer;
  *
  * <p>Each step is registered under the version it produces. {@link #migrate(int)} runs the steps
  * between the file's {@value ConfigFile#VERSION_KEY} and the target, in order, then writes the new
- * version and saves the file atomically. A file that needs no step is left untouched on disk.
+ * version and saves the file atomically. A file that needs no step is left untouched on disk. A step
+ * sees the server's file alone: a section the file lacks is {@code null} there, not the jar's copy.
  *
  * <pre>{@code
  * ConfigMigrator.of(configManager.getMainConfig())
@@ -64,7 +65,8 @@ public final class ConfigMigrator {
         for (Map.Entry<Integer, Consumer<ConfigFile>> entry : steps.entrySet()) {
             int version = entry.getKey();
             if (version <= from || version > target) continue;
-            entry.getValue().accept(file);
+            Consumer<ConfigFile> step = entry.getValue();
+            file.fileOnly(() -> step.accept(file));
             changed = true;
             LoggerUtils.logInfo("Migrated " + file.getFileName() + " to version " + version + ".");
         }

@@ -2,7 +2,7 @@
 
 Nexus es la librería común de los plugins `GL-*` para Paper. No es un plugin: cada plugin la empaqueta (shade) dentro de su jar y usa su propia copia. Como Paper resuelve primero las clases del jar de cada plugin, el estado estático de Nexus (prefijo de consola, mensajes de comandos...) es independiente en cada plugin.
 
-Versión actual: **2.4.0**. Cambios por versión en `CHANGELOG.md`.
+Versión actual: **2.5.0**. Cambios por versión en `CHANGELOG.md`.
 
 ## Índice
 
@@ -41,7 +41,7 @@ Se publica en JitPack como build multimódulo:
 ```toml
 # gradle/libs.versions.toml
 [versions]
-nexus = "v2.4.0"
+nexus = "v2.5.0"
 
 [libraries]
 nexus-core = { module = "com.github.7Str1kes.Nexus:nexus-core", version.ref = "nexus" }
@@ -284,6 +284,7 @@ problems.enumValue(main, "bossbar.color", BossBar.Color.class);
 problems.report("config.yml");
 ```
 
+- `set` y `createSection` escriben siempre en el archivo del servidor, y un paso de `ConfigMigrator` ve solo ese archivo (una sección que no tiene es `null`). Fuera de una migración, `getConfigurationSection` toma prestada la sección del jar si el archivo no la tiene: es de solo lectura, y lo que se escriba en ella no llega al disco.
 - `saveAtomically()` escribe en un temporal y lo mueve, y `YamlFiles.writeAtomically(path, texto)` hace lo mismo para cualquier archivo.
 - `validate()` parsea el archivo en disco sin aplicarlo; sirve para que una recarga no cambie nada si hay un error de sintaxis.
 - `KeyStyle` (`KEBAB`, `UPPER_SNAKE`, `ANY`) resuelve claves escritas como `custom-model-data` o `CUSTOM_MODEL_DATA`.
@@ -318,6 +319,8 @@ messages.send(player, "home.teleported", "{home}", home.getName());   // con pre
 messages.sendLines(sender, "help");                                    // lista, sin prefijo
 messages.actionBar(player, "teleport.countdown", "{seconds}", 3);
 messages.broadcast("event.started");
+messages.broadcastTo("myplugin.announce.receive", "event.won", "{player}", name); // solo con ese permiso
+messages.broadcastLines("event.summary");                              // anuncio de varias líneas
 Component title = messages.component("menu.title", "{page}", 2);
 String raw = messages.raw("errors.no-permission");
 ```
@@ -359,7 +362,7 @@ Conceptos (`org.glstudio.nexus.modules.menu`):
 - **`Button` / `ButtonBuilder`**: ítem + acción. `name(text, TextFormat)` y `lore(lines, TextFormat)` aceptan MiniMessage (sin cursiva por defecto).
 - **`PaginatedMenu<T>`**: lista en memoria repartida en páginas.
 - **`AsyncPaginatedMenu<T>`**: cada página se consulta al cambiar (`loadPage(page, size)` devuelve un `CompletableFuture<Page<T>>`); muestra `loadingButton()` mientras carga y descarta resultados obsoletos.
-- **`ConfirmMenu`**: diálogo confirmar/cancelar; cerrar sin decidir cuenta como cancelar.
+- **`ConfirmMenu`**: diálogo confirmar/cancelar; cerrar sin decidir cuenta como cancelar. `ConfirmMenu.fromConfig(manager, viewer, config, pares...)` lo monta desde un YAML (ver abajo).
 - **`ButtonPresets`**: relleno, "cargando", cerrar, anterior/siguiente; los textos se pasan como parámetros.
 - **`MenuConfig`**: lectura de un `menus/*.yml`.
 
@@ -412,7 +415,69 @@ public class RestockMenu extends DepositMenu {
 
 `Menu.onPlayerInventoryClick(event)` recibe los clics en el inventario del jugador mientras el menú está abierto.
 
-Claves de un ítem: `material, amount, name, lore, custom-model-data, glow, unbreakable, item-flags, skull-owner, item-model, slot, slots` (`slots` admite enteros y rangos `"10-16"`). `putGated` sigue la clave `denied-behavior` (`HIDE`, `DISABLE`, `SHOW_DENIED` con `<path>.denied`). `flags` equivale a `item-flags`; ambas aceptan guiones y el valor `ALL`. Los materiales aceptan guiones (`gray-stained-glass-pane`).
+### Apagar ítems y relleno
+
+Una sección que falta en el archivo del servidor se lee de la copia del jar, así que borrar un ítem no lo quita. Para quitarlo se **apaga**: se le da un valor que no es una sección (`close: none`, `false`, `off`) o `enabled: false` en su sección. `MenuConfig.isDisabled(ruta)` lo dice, y `has`, `slot`, `slots`, `put`, `putGated`, `putExtras` (también `extra: none` entero), `pageControls` y `filler` lo respetan. `builder(ruta)` no mira nada: un botón en un hueco fijo comprueba `has(ruta)` antes.
+
+El relleno se pinta solo: `setFiller(config.filler())` en el constructor del menú, y después de cada `render()` el `Menu` lo pone en todos los huecos sin botón ni ítem, salvo los de `fillerSkips()` (los de contenido en `PaginatedMenu` y `AsyncPaginatedMenu`, los de depósito en `DepositMenu`). `config.filler()` es `null` con `filler: none`.
+
+```yaml
+title: "<dark_gray>Mis casas"
+size: 54
+content-slots: ["10-16", "19-25", "28-34"]      # también "10-16, 19-25"
+filler:                                         # "filler: none" lo quita
+  material: GRAY_STAINED_GLASS_PANE
+  name: " "
+items:
+  close:
+    slot: 49
+    material: BARRIER
+    name: "<red>Cerrar"
+  previous-page: { slot: 45, material: ARROW, name: "<gray>Anterior" }
+  next-page: { slot: 53, material: ARROW, name: "<gray>Siguiente" }
+extra: {}                                       # decoración que nunca tapa un botón
+```
+
+`MenuSupport.slots`/`contentSlots` leen el archivo del servidor o, si no lo pone, el del jar. Avisan una vez en consola de lo que no es un hueco o un rango, de los huecos fuera del menú y de un valor sin ningún hueco útil (entonces usan todas las filas menos la última).
+
+Para llevar un menú antiguo a este formato sin perder lo del servidor, `MenuMigrations` da pasos para `ConfigMigrator`:
+
+```java
+ConfigMigrator.of(configs.getShopMenu()).step(2, file -> {
+    MenuMigrations.fillerToSection(file, "filler-material");   // FOO → filler.material: FOO; AIR → filler: none
+    MenuMigrations.keepWithoutFiller(file);                   // el servidor que no tenía relleno sigue sin él
+    MenuMigrations.moveToItems(file, "", Set.of("close"));    // botones de la raíz (o de "buttons") a items
+}).migrate(2);
+```
+
+### Confirmación desde un YAML
+
+```yaml
+# menus/confirm.yml
+title: "<dark_gray>¿Comprar {item}?"
+size: 27
+filler: { material: BLACK_STAINED_GLASS_PANE, name: " " }
+items:
+  display: { slot: 13, material: PAPER, name: "{item}" }
+  confirm: { slot: 11, material: LIME_CONCRETE, name: "<green>Confirmar", lore: ["<gray>Cuesta {price}"] }
+  cancel: { slot: 15, material: RED_CONCRETE, name: "<red>Cancelar" }
+extra: {}
+```
+
+```java
+ConfirmMenu.fromConfig(menuManager, player, MenuSupport.config(configs.getConfirmMenu()), "{item}", name, "{price}", price)
+        .display(listing.item())          // opcional: muestra un ítem del plugin en el hueco de display
+        .onConfirm(() -> buy(player))
+        .onCancel(() -> back(player))
+        .onClosed(() -> {})               // opcional: cerrar con Escape no es lo mismo que cancelar
+        .open();
+```
+
+Cualquiera de los tres ítems y el relleno se apagan con `none`.
+
+### Ítems
+
+Claves de un ítem: `material, amount, name, lore, custom-model-data, glow, unbreakable, item-flags, skull-owner, texture, item-model, slot, slots` (`texture` es el valor Base64 de una piel, como el `basehead-` de DeluxeMenus, y convierte el ítem en una cabeza) (`slots` admite enteros y rangos `"10-16"`). `putGated` sigue la clave `denied-behavior` (`HIDE`, `DISABLE`, `SHOW_DENIED` con `<path>.denied`). `flags` equivale a `item-flags`; ambas aceptan guiones y el valor `ALL`. Los materiales aceptan guiones (`gray-stained-glass-pane`).
 
 ## 9. Entrada por chat
 
@@ -435,7 +500,50 @@ Se lee `originalMessage()` (otro plugin de chat puede haber reescrito `message()
 InventoryUtils.GiveResult result = InventoryUtils.give(player, reward.clone());   // devuelve lo que no cupo
 result.leftovers().forEach(item -> pending.store(player, item));
 InventoryUtils.giveOrDrop(player, items);                                         // suelta lo que no cupo, en pilas válidas
+boolean fits = InventoryUtils.hasSpace(player.getInventory(), items);            // caben todos juntos
 ```
+
+`hasSpace(inventory, ...)` solo cuenta los huecos que llena `addItem`: en un jugador, los 36 de su inventario, nunca la armadura ni la mano izquierda.
+
+`ItemNames` da el nombre de un ítem para mensajes: `miniMessage(item)` (el nombre propio, o `<lang:item.minecraft.diamond>` para que cada jugador lo vea en su idioma), `plain(item)` (el nombre propio, o el tipo en palabras: `Diamond Sword`), `hasCustomName(item)` y `typeName(material)`.
+
+### Inventarios guardados (`StoredInventorySessions`)
+
+Para inventarios de una base de datos que los jugadores abren y cambian (mochilas, cofres privados). Mantiene una sola copia de cada uno: todos los que lo miran comparten el `Inventory`; las lecturas y escrituras van por un ejecutor ordenado; un bloqueo con caducidad en la base de datos lo mantiene abierto en un solo servidor; y se guarda en el tick siguiente a cada cambio, para que una caída después de un `save-all` no deje los objetos en el inventario del jugador y en el guardado a la vez.
+
+```java
+StoredInventorySessions<VaultKey> sessions = new StoredInventorySessions<>(plugin, repository,
+        executors.ordered("storage"), new StoredInventorySessions.Options(
+                () -> settings().server(), () -> settings().autosave(), () -> settings().rows()));
+sessions.start();                                                       // y otra vez tras recargar
+sessions.open(player, key, ownerName, title)                             // futuro en el hilo principal
+        .exceptionally(error -> { var open = StoredInventorySessions.OpenException.of(error); ... });
+sessions.openReadOnly(admin, key, title);                                // copia que no se puede cambiar
+sessions.clear(key, ownerName);
+// en el listener: markDirty(topInventory) en cada clic y arrastre, onClose(inventory, player) al cerrar,
+// y cancelar los clics si StoredInventorySessions.isReadOnly(topInventory)
+sessions.shutdown();                                                     // antes de drenar los ejecutores
+```
+
+El plugin implementa `StoredInventoryRepository<K>`: `load`, `save`, `lock`, `refreshLock` y `unlock`, que se llaman siempre en el ejecutor ordenado. Un inventario cuyos datos no se pueden leer (`Loaded.intact() == false`) no se abre, así que nunca se guarda encima.
+
+### Intercambio entre dos jugadores (`ExchangeWindow`)
+
+Una ventana donde dos jugadores ponen objetos, se ponen de acuerdo y se los cambian. Todos los clics se cancelan y la ventana mueve los objetos ella misma (clic izquierdo, la pila; derecho, uno), así que ningún clic vanilla puede copiar ni perder nada. Cualquier cambio quita el «listo» a los dos; con los dos listos corre una cuenta atrás y se completa. Cerrar, salir o morir lo cancela y devuelve todo (a los drops de quien muere sin conservar el inventario).
+
+```java
+public final class TradeWindow extends ExchangeWindow {
+    TradeWindow(Plugin plugin, Player a, Player b) { super(plugin, a, b, 54, title, leftSlots, rightSlots); }
+    @Override protected void draw() { setButton(48, readyItem(left())); fillEmpty(filler); }
+    @Override protected void onButton(Player player, int slot) { if (slot == 48 && isLeft(player)) toggleReady(player); }
+    @Override protected boolean beforeComplete() { return takeMoney(); }        // false: no sigue
+    @Override protected void onComplete(ItemStack[] l, ItemStack[] r) { InventoryUtils.giveOrDrop(right(), l); ... }
+    @Override protected void onCancelled(String reason, Player cause) { /* avisar */ }
+}
+pluginManager.registerEvents(new ExchangeWindowListener(plugin, trades::windowOf), plugin);
+```
+
+`changed()` tras cambiar algo que no son objetos (dinero), `stepAway(player)`/`comeBack(player)` para cerrar la ventana sin cancelar mientras escribe en el chat, y los motivos `ExchangeWindow.CLOSED`, `QUIT` y `DIED`.
 
 `ItemCodec` (sustituye a `ItemSerialization`, que queda deprecado):
 
@@ -450,7 +558,7 @@ if (!decoded.intact()) {
 }
 ```
 
-`ItemText.encode(item)` / `decode(texto)` guardan un solo ítem en una columna de texto (`v2z:`), y `decode` devuelve `null` si no se puede leer.
+`ItemText.encode(item)` / `decode(texto)` guardan un solo ítem en una columna de texto (`v2z:`), y `decode` devuelve `null` si no se puede leer. **No guardan la cantidad**: `decode` devuelve siempre una unidad. Para guardar una pila con su cantidad (una entrega, una recompensa, algo que se devuelve a un jugador), usa `ItemCodec.paper().encode(item, true)` y `decode(texto)`.
 
 Lee `v2:`/`v2z:`, el stream de objetos Bukkit en Base64 (Nexus 1.x, GL-AuctionHouse), bytes crudos (`decodeBytes`, GL-Sync) y el YAML antiguo de GL-InventoryRollback. Un payload vacío es un inventario vacío intacto; uno ilegible tiene `intact() == false`.
 
@@ -508,6 +616,8 @@ Los sonidos se guardan como clave, así que funcionan los sonidos de resource pa
 ```java
 Players.resolve(name, Players.bukkitLookup(executors.io()))           // online → caché → consulta asíncrona
         .thenAcceptAsync(ref -> ..., tasks.mainThread());
+Players.resolve(name, Players.knownLookup(executors.io()));          // solo quien ya entró: una errata no es un desconocido
+Players.resolveNameOrUuid(input, executors.io());                    // un UUID aunque no haya entrado (datos importados)
 Players.isVanished(player); Players.canSee(sender, target); Players.visibleNames(sender);
 
 if (!EventUtils.call(new HomeCreateEvent(player, home))) return;    // una excepción de un listener no veta
@@ -553,6 +663,10 @@ if (economy.isAvailable() && economy.has(player, cost)) {
     EconomyResult result = economy.withdraw(player, cost);    // redondeo, NaN/negativos rechazados
 }
 economy.format(amount);
+
+// Costes que son gratis sin economía (o si no son positivos): no hace falta un EconomyManager propio.
+if (!economy.canAfford(player, cost)) { messages.send(player, "errors.not-enough-money"); return; }
+if (!economy.charge(player, cost)) { messages.send(player, "errors.payment-failed"); return; }
 ```
 
 El proveedor se busca en cada llamada (un plugin de economía que carga tarde se detecta) y las clases de Vault solo se tocan si Vault está instalado. Hay que declarar `softdepend: [Vault]`.
@@ -685,6 +799,20 @@ try {
 
 `DatabaseSettings.warnIfUnsupported(type, LoggerUtils::logWarn)` es el aviso de `ConfigValidator` para un `type` desconocido.
 
+Lo que un plugin añade a cada motor (parámetros de la URL, propiedades del driver, ajustes del pool que lee de su
+propio archivo) va en un `JdbcTuning` que se pasa a `openPool`:
+
+```java
+JdbcTuning tuning = JdbcTuning.none()
+        .url(DatabaseType.MYSQL, "serverTimezone=UTC")
+        .properties(DatabaseType.SQLITE, Map.of("busy_timeout", "10000"))
+        .pool(DatabaseType.MYSQL, options -> options.minimumIdle(config.getInt("mysql.pool.minimum-idle", 5)));
+HikariDataSource pool = settings.openPool(dataFolder, tuning);
+```
+
+`DatabaseMigrations.fromSettingsLayout(file)` y `fromFlatLayout(file)` convierten los `database.yml` antiguos (sección
+`settings`, o `useSSL` y Mongo por partes) al formato común dentro de un paso de `ConfigMigrator`.
+
 Solo aporta infraestructura: tablas, columnas y consultas siguen en cada plugin.
 
 ## 17. nexus-network
@@ -723,12 +851,28 @@ supervisor.scheduleRetry(this::tryConnect);   // 30 s → 5 min
 - `codec.decodeUnverified(message)` lee un paquete sin comprobar la firma, para redes que han renunciado a firmar con `allow-insecure`.
 - `RedisConnector` incluye las operaciones compartidas: `get/set/setIfAbsent/getAndDelete/deleteIfValueIs/deleteIfOwnedBy/remainingTtls/addToSet/membersOf...`.
 
+
+`PacketBus<P>` junta las tres piezas (conexión, canal y codec) para lo habitual: conectar rechazando un Redis inseguro, recibir solo paquetes con firma válida y publicar firmando.
+
+```java
+PacketBus<Packet> bus = new PacketBus<>(settings, 8, "GL-Coinflip", new PacketCodec<>(new Gson(), PacketType::classOf));
+executors.io().execute(() -> {
+    bus.connect("fabricate coinflip results");      // bloqueante
+    bus.subscribe(packetHandler::handle);           // en el hilo del receptor
+});
+bus.publish(packet);                                // bloqueante, en el ejecutor IO
+bus.close();
+```
+
 ## 18. Geometría y otras utilidades
 
 - `Cuboid`, `Sphere`, `Cylinder`, `Ellipsoid`: iterables de bloques, contención de ubicaciones y entidades, caras, expansión y contracción.
 - `CC`: legacy (`&`, `&#rrggbb`), MiniMessage (acepta códigos legacy), entrada de usuario segura (`componentOfUserInput`), `legacy(Component)` y `plain(Component)`.
 - `ItemBuilder`, `LocationUtils`, `TitleUtils`, `BossBarBuilder`, `EffectUtils`, `FormatUtils`.
 - `Position`: una ubicación guardada por nombre de mundo, que existe aunque el mundo no esté cargado. `Position.of(location)`, `read(section)`/`write(section, ruta)`, `toLocation()` (`null` sin mundo), `add`, `withRotation`, `chunkX`/`chunkZ`.
+- `DateFormats.of(config, "date-format", DateFormats.DEFAULT_PATTERN, zone)`: un `DateTimeFormatter` (seguro entre hilos) con la zona ya puesta; un patrón no válido se avisa y usa el de respaldo. `DateFormats.format(formatter, epochMillis)`.
+- `ShortIds.next(6)` (códigos sin 0/O ni 1/I, con `SecureRandom`) y `ShortIds.parse(input, 6)` (sin mayúsculas, con `#` opcional, acepta cualquier letra o número para leer códigos antiguos).
+- `HttpJson.get/post/send(url, cuerpo, cabeceras, timeout)`: llamadas a una API JSON con `java.net.http`; devuelve `Response(status, text, body)` con `ok()` y `object()`. Falla solo por red o timeout, no por un estado de error. Los futuros terminan en hilos del cliente HTTP: `Tasks.hop` antes de tocar Bukkit y `Futures.log` al final.
 - `Amounts.parse("1.5k")` (`k`, `m`, `b`; `OptionalDouble`, vacío si no es un número positivo y finito) y `Amounts.parseCount("64")`.
 - `EntityVisibility`: muestra u oculta una entidad a cada jugador solo cuando cambia, para quien la pinta con `showEntity`/`hideEntity` o con paquetes.
 

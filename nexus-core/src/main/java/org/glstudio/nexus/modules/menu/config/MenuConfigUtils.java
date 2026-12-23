@@ -5,6 +5,7 @@ import org.bukkit.configuration.ConfigurationSection;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
 
 /**
  * Slot and material parsing for config-driven menus.
@@ -15,26 +16,50 @@ public final class MenuConfigUtils {
     }
 
     /**
-     * Reads a slot list at {@code path}: a single int, a {@code "from-to"} range, or a list mixing
-     * both. Unparseable entries are skipped rather than failing the whole menu.
+     * Reads a slot list at {@code path}: a single int, a {@code "from-to"} range, a text with several of
+     * them separated by commas ({@code "10-16, 19-25"}), or a list mixing all of these. Unparseable
+     * entries are skipped rather than failing the whole menu.
      *
      * @param section the section, may be {@code null}
      * @param path    the key
      * @return the slots, in order, possibly with duplicates
      */
     public static List<Integer> parseSlots(ConfigurationSection section, String path) {
+        return parseSlots(section, path, invalid -> {
+        });
+    }
+
+    /**
+     * Reads a slot list like {@link #parseSlots(ConfigurationSection, String)}, reporting each entry it
+     * cannot read.
+     *
+     * @param section   the section, may be {@code null}
+     * @param path      the key
+     * @param onInvalid gets each entry that is not a number or a range
+     * @return the slots, in order, possibly with duplicates
+     */
+    public static List<Integer> parseSlots(ConfigurationSection section, String path, Consumer<String> onInvalid) {
         List<Integer> result = new ArrayList<>();
         if (section == null || !section.contains(path)) return result;
 
         Object raw = section.get(path);
         if (raw instanceof List<?> list) {
             for (Object entry : list) {
-                result.addAll(parseToken(String.valueOf(entry)));
+                parseEntry(String.valueOf(entry), result, onInvalid);
             }
         } else {
-            result.addAll(parseToken(String.valueOf(raw)));
+            parseEntry(String.valueOf(raw), result, onInvalid);
         }
         return result;
+    }
+
+    private static void parseEntry(String entry, List<Integer> result, Consumer<String> onInvalid) {
+        for (String token : entry.split(",")) {
+            if (token.isBlank()) continue;
+            List<Integer> slots = parseToken(token);
+            if (slots.isEmpty()) onInvalid.accept(token.trim());
+            result.addAll(slots);
+        }
     }
 
     private static List<Integer> parseToken(String token) {

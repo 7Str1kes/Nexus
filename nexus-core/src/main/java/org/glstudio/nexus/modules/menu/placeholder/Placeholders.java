@@ -67,7 +67,8 @@ public final class Placeholders {
      *
      * <p>A token written with its delimiters ({@code "{player}"}, {@code "%player%"}) matches exactly
      * that text. A bare token ({@code "player"}) matches both {@code {player}} and {@code %player%}.
-     * Values are converted with {@code String.valueOf}; a trailing token without value is ignored.
+     * Values are converted with {@code String.valueOf}, {@code null} becoming empty; a trailing token without
+     * value is ignored.
      *
      * @param text  the template, may be {@code null}
      * @param pairs alternating tokens and values
@@ -171,7 +172,7 @@ public final class Placeholders {
         Map<String, String> tokens = new LinkedHashMap<>();
         for (int i = 0; i + 1 < pairs.length; i += 2) {
             String token = String.valueOf(pairs[i]);
-            String value = String.valueOf(pairs[i + 1]);
+            String value = pairs[i + 1] == null ? "" : String.valueOf(pairs[i + 1]);
             if (token.isEmpty()) continue;
             if (isDelimited(token)) {
                 tokens.putIfAbsent(token, value);

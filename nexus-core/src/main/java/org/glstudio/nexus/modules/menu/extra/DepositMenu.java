@@ -183,6 +183,16 @@ public abstract class DepositMenu extends Menu {
         return finished;
     }
 
+    /**
+     * Keeps the filler off the deposit slots.
+     *
+     * @return the deposit slots
+     */
+    @Override
+    protected final Collection<Integer> fillerSkips() {
+        return depositSlots;
+    }
+
     @Override
     protected final void render() {
         Map<Integer, Button> buttons = new HashMap<>(buttons());

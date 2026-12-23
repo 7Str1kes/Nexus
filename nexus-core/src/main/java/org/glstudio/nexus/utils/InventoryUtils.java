@@ -114,36 +114,32 @@ public final class InventoryUtils {
     }
 
     /**
-     * Returns whether {@code item} fits entirely in {@code inventory}.
+     * Returns whether {@code item} fits entirely in {@code inventory}. Only the slots that
+     * {@link Inventory#addItem} fills count: for a player, the 36 storage slots, never the armour or the
+     * off-hand.
      *
      * @param inventory the inventory
-     * @param item      the stack
+     * @param item      the stack; it may hold more than one stack's worth
      * @return {@code true} if it fits
      */
     public static boolean hasSpace(Inventory inventory, ItemStack item) {
         if (item == null || item.getType() == Material.AIR) return true;
-        int maxStack = item.getMaxStackSize();
-        int amount = item.getAmount();
-
-        for (ItemStack slot : inventory.getContents()) {
-            if (slot == null || slot.getType() == Material.AIR) return true;
-            if (slot.isSimilar(item) && slot.getAmount() < maxStack) {
-                amount -= (maxStack - slot.getAmount());
-                if (amount <= 0) return true;
-            }
-        }
-        return false;
+        return hasSpace(inventory, List.of(item));
     }
 
     /**
-     * Returns whether every stack in {@code items} fits in {@code inventory} together.
+     * Returns whether every stack in {@code items} fits in {@code inventory} together. Only the slots
+     * that {@link Inventory#addItem} fills count: for a player, the 36 storage slots, never the armour
+     * or the off-hand.
      *
      * @param inventory the inventory
      * @param items     the stacks
      * @return {@code true} if they all fit
      */
     public static boolean hasSpace(Inventory inventory, List<ItemStack> items) {
-        ItemStack[] contents = inventory.getContents();
+        // getContents() of a player's inventory includes the armour and the off-hand, which addItem
+        // never fills: counting them let items drop on the floor with a full inventory.
+        ItemStack[] contents = inventory.getStorageContents();
         ItemStack[] sim = new ItemStack[contents.length];
         for (int i = 0; i < contents.length; i++) {
             sim[i] = contents[i] == null ? null : contents[i].clone();

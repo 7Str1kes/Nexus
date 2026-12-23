@@ -5,10 +5,12 @@ import org.bukkit.OfflinePlayer;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.bukkit.metadata.MetadataValue;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 import java.util.function.Function;
@@ -81,6 +83,63 @@ public final class Players {
             if (!offline.hasPlayedBefore() && offline.getName() == null) return Optional.empty();
             return Optional.of(new PlayerRef(offline.getUniqueId(), offline.getName() != null ? offline.getName() : name));
         }, io);
+    }
+
+    /**
+     * Returns a fallback for {@link #resolve} that asks Bukkit on {@code io} and only accepts players
+     * who joined this server ({@link OfflinePlayer#hasPlayedBefore()}). Unlike
+     * {@link #bukkitLookup(Executor)}, a typo never resolves to a stranger, so it is the one to use
+     * before storing something for a player who is offline.
+     *
+     * @param io executor for the blocking lookup
+     * @return the fallback
+     */
+    @SuppressWarnings("deprecation")
+    public static Function<String, CompletableFuture<Optional<PlayerRef>>> knownLookup(Executor io) {
+        return name -> CompletableFuture.supplyAsync(() -> {
+            OfflinePlayer offline = Bukkit.getOfflinePlayer(name);
+            if (!offline.hasPlayedBefore() && !offline.isOnline()) return Optional.empty();
+            return Optional.of(new PlayerRef(offline.getUniqueId(), offline.getName() != null ? offline.getName() : name));
+        }, io);
+    }
+
+    /**
+     * Resolves what an admin typed: a UUID, accepted even for a player who never joined this server
+     * (as after importing data from elsewhere), or the name of a player who joined
+     * ({@link #knownLookup(Executor)}).
+     *
+     * @param input a name or a UUID with dashes
+     * @param io    executor for the blocking lookups
+     * @return the reference, or empty if it is neither a UUID nor a known name; for a UUID whose name
+     *         is unknown, the name is its first eight characters
+     */
+    @SuppressWarnings("deprecation")
+    public static CompletableFuture<Optional<PlayerRef>> resolveNameOrUuid(String input, Executor io) {
+        UUID uuid = parseUuid(input);
+        if (uuid != null) {
+            return CompletableFuture.supplyAsync(() -> {
+                String name = Bukkit.getOfflinePlayer(uuid).getName();
+                return Optional.of(new PlayerRef(uuid, name != null ? name : input.trim().substring(0, 8)));
+            }, io);
+        }
+        return resolve(input == null ? null : input.trim(), knownLookup(io));
+    }
+
+    /**
+     * Reads a UUID written with dashes.
+     *
+     * @param input the text, may be {@code null}
+     * @return the UUID, or {@code null} if it is not one
+     */
+    public static @Nullable UUID parseUuid(@Nullable String input) {
+        if (input == null) return null;
+        String trimmed = input.trim();
+        if (trimmed.length() != 36) return null;
+        try {
+            return UUID.fromString(trimmed);
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
     }
 
     /**

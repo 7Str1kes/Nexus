@@ -7,6 +7,7 @@ import org.glstudio.nexus.modules.menu.MenuManager;
 import org.glstudio.nexus.modules.menu.button.Button;
 import org.glstudio.nexus.utils.Diagnostics;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
@@ -123,6 +124,16 @@ public abstract class AsyncPaginatedMenu<T> extends Menu {
      */
     protected List<Integer> getContentSlots() {
         return contentSlots == null || contentSlots.isEmpty() ? getCenterSlots() : contentSlots;
+    }
+
+    /**
+     * Keeps the filler off the content slots, so a short page leaves them empty.
+     *
+     * @return the content slots
+     */
+    @Override
+    protected Collection<Integer> fillerSkips() {
+        return getContentSlots();
     }
 
     /**

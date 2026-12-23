@@ -18,9 +18,11 @@ import java.nio.file.Files;
 import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 import java.util.logging.Level;
 import java.util.regex.Pattern;
 
@@ -40,6 +42,10 @@ import java.util.regex.Pattern;
  * apart, so a reader sees one version of the file or the other and never the gap between them. A
  * {@link ConfigurationSection} returned by {@link #getConfigurationSection} is a live view: read what
  * you need from it and let it go.
+ *
+ * <p><b>Writing.</b> {@link #set} and {@link #createSection} only ever write to the server's file, and a
+ * {@link ConfigMigrator} step sees the file alone. A section borrowed from the jar's copy by
+ * {@link #getConfigurationSection} is that copy: writing into it changes nothing on disk.
  */
 public class ConfigFile extends YamlConfiguration {
 
@@ -62,6 +68,13 @@ public class ConfigFile extends YamlConfiguration {
     /** The jar's copy alone. It never changes while the plugin runs, so it is never dropped. */
     private volatile FileConfiguration bundled;
     private volatile boolean bundledLoaded;
+
+    /**
+     * Set while this thread writes or migrates: a section the file lacks is then missing instead of being
+     * borrowed from the jar's copy. Bukkit walks a dotted path with {@link #getConfigurationSection}, so
+     * without it {@code set("a.b", v)} on a file without {@code a} wrote into the jar's copy and was lost.
+     */
+    private final ThreadLocal<Boolean> fileOnly = new ThreadLocal<>();
 
     /**
      * Loads {@code folderName/fileName} from the data folder, copying it from the jar first if it
@@ -352,7 +365,7 @@ public class ConfigFile extends YamlConfiguration {
         lock.readLock().lock();
         try {
             ConfigurationSection section = super.getConfigurationSection(path);
-            if (section != null) return section;
+            if (section != null || isFileOnly()) return section;
 
             // Not defaults.getConfigurationSection(path): Bukkit's default-value machinery sees a
             // section-shaped default and returns a new, empty section instead of its contents.
@@ -368,12 +381,56 @@ public class ConfigFile extends YamlConfiguration {
         lock.readLock().lock();
         try {
             if (super.isConfigurationSection(path)) return true;
+            if (isFileOnly()) return false;
 
             FileConfiguration jar = bundled();
             return jar != null && jar.isConfigurationSection(path);
         } finally {
             lock.readLock().unlock();
         }
+    }
+
+    @Override
+    public void set(@NotNull String path, @Nullable Object value) {
+        fileOnly(() -> super.set(path, value));
+    }
+
+    @Override
+    public @NotNull ConfigurationSection createSection(@NotNull String path) {
+        return fileOnly(() -> super.createSection(path));
+    }
+
+    @Override
+    public @NotNull ConfigurationSection createSection(@NotNull String path, @NotNull Map<?, ?> map) {
+        return fileOnly(() -> super.createSection(path, map));
+    }
+
+    /**
+     * Runs an action that sees the server's file alone, with no section borrowed from the jar's copy.
+     * {@link ConfigMigrator} runs its steps this way.
+     *
+     * @param action the action
+     */
+    void fileOnly(Runnable action) {
+        fileOnly(() -> {
+            action.run();
+            return null;
+        });
+    }
+
+    private <T> T fileOnly(Supplier<T> action) {
+        // Null while YamlConfiguration's constructor runs, before this class's fields exist.
+        if (fileOnly == null || fileOnly.get() != null) return action.get();
+        fileOnly.set(Boolean.TRUE);
+        try {
+            return action.get();
+        } finally {
+            fileOnly.remove();
+        }
+    }
+
+    private boolean isFileOnly() {
+        return fileOnly != null && fileOnly.get() != null;
     }
 
     @Override

@@ -6,6 +6,7 @@ import org.glstudio.nexus.modules.menu.MenuManager;
 import org.glstudio.nexus.modules.menu.button.Button;
 
 import java.util.HashMap;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 
@@ -48,6 +49,16 @@ public abstract class PaginatedMenu<T> extends Menu {
     protected List<Integer> getContentSlots() {
         if (contentSlots == null || contentSlots.isEmpty()) return getCenterSlots();
         return contentSlots;
+    }
+
+    /**
+     * Keeps the filler off the content slots, so a short page leaves them empty.
+     *
+     * @return the content slots
+     */
+    @Override
+    protected Collection<Integer> fillerSkips() {
+        return getContentSlots();
     }
 
     /**

@@ -1,5 +1,6 @@
 package org.glstudio.nexus.modules.menu.config;
 
+import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.glstudio.nexus.modules.lang.LanguageFile;
@@ -9,6 +10,7 @@ import org.glstudio.nexus.modules.menu.placeholder.Placeholders;
 import org.glstudio.nexus.utils.CC;
 import org.glstudio.nexus.utils.ConfigFile;
 import org.glstudio.nexus.utils.KeyStyle;
+import org.glstudio.nexus.utils.LoggerUtils;
 import org.glstudio.nexus.utils.TextFormat;
 
 import java.time.Duration;
@@ -16,6 +18,8 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 
 /**
@@ -26,6 +30,9 @@ public final class MenuSupport {
 
     /** How long a question asked in chat waits for the answer. */
     public static final Duration INPUT_TIMEOUT = Duration.ofSeconds(30);
+
+    /** Wrong slot values already reported, so a menu opened again does not repeat the warning. */
+    private static final Set<String> WARNED = ConcurrentHashMap.newKeySet();
 
     private MenuSupport() {
     }
@@ -53,8 +60,10 @@ public final class MenuSupport {
     }
 
     /**
-     * Returns slots of the file (numbers and {@code "a-b"} ranges) that fit the menu, or every row but
-     * the last when there are none.
+     * Returns slots of the file (numbers, {@code "a-b"} ranges, a list of them or a text separating them
+     * with commas) that fit the menu, or every row but the last when there are none. Entries that are
+     * not slots, slots outside the menu and a value with no usable slot are reported once in the
+     * console.
      *
      * @param config the menu file
      * @param path   the key, such as {@code content-slots}
@@ -62,14 +71,30 @@ public final class MenuSupport {
      * @return the slots
      */
     public static List<Integer> slots(MenuConfig config, String path, int size) {
-        List<Integer> configured = MenuConfigUtils.parseSlots(config.file(), path).stream()
+        String where = config.file().getFileName() + ":" + path;
+        // The server's file, or the jar's copy when the file does not set it.
+        ConfigurationSection source = config.file().contains(path) || config.file().bundled() == null
+                ? config.file() : config.file().bundled();
+        List<Integer> parsed = MenuConfigUtils.parseSlots(source, path,
+                invalid -> warnOnce(where + ":" + invalid, where + " has \"" + invalid + "\", which is not a slot or a range of slots."));
+        List<Integer> configured = parsed.stream()
                 .filter(slot -> slot >= 0 && slot < size)
                 .distinct()
                 .toList();
+        if (configured.size() < parsed.stream().distinct().count()) {
+            warnOnce(where + ":range", where + " has slots outside the menu (0-" + (size - 1) + "); they are left out.");
+        }
         if (!configured.isEmpty()) return configured;
+        if (source.contains(path)) {
+            warnOnce(where + ":empty", where + " has no usable slot; every row but the last is used instead.");
+        }
         List<Integer> slots = new ArrayList<>();
         for (int slot = 0; slot < Math.max(9, size - 9); slot++) slots.add(slot);
         return slots;
+    }
+
+    private static void warnOnce(String key, String message) {
+        if (WARNED.add(key)) LoggerUtils.logWarn(message);
     }
 
     /**

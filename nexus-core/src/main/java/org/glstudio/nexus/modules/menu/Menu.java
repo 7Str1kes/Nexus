@@ -11,6 +11,7 @@ import org.bukkit.scheduler.BukkitTask;
 import org.glstudio.nexus.modules.menu.button.Button;
 import org.glstudio.nexus.utils.CC;
 import org.glstudio.nexus.utils.Diagnostics;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -54,6 +55,7 @@ public abstract class Menu {
     private BukkitTask refreshTask;
 
     private boolean destroyed = false;
+    private @Nullable ItemStack filler;
 
     /**
      * Creates the menu and its inventory. Nothing is shown until {@link #open()}.
@@ -92,7 +94,7 @@ public abstract class Menu {
      */
     public void open() {
         if (destroyed) return;
-        render();
+        renderAndFill();
         manager.register(viewer.getUniqueId(), this);
         viewer.openInventory(inventory);
         try {
@@ -124,8 +126,18 @@ public abstract class Menu {
             manager.unregister(viewer.getUniqueId());
             return;
         }
-        render();
+        renderAndFill();
         viewer.updateInventory();
+    }
+
+    private void renderAndFill() {
+        render();
+        if (filler == null) return;
+        Collection<Integer> skipped = fillerSkips();
+        Button button = Button.of(filler);
+        for (int slot = 0; slot < inventory.getSize(); slot++) {
+            if (!buttons.containsKey(slot) && inventory.getItem(slot) == null && !skipped.contains(slot)) place(slot, button);
+        }
     }
 
     /**
@@ -369,6 +381,27 @@ public abstract class Menu {
      */
     protected final void place(Map<Integer, Button> slotted) {
         slotted.forEach(this::place);
+    }
+
+    /**
+     * Sets the item drawn after every render in each slot left without a button or item, except the
+     * slots of {@link #fillerSkips()}. Menus read it from their file with
+     * {@link org.glstudio.nexus.modules.menu.config.MenuConfig#filler()}.
+     *
+     * @param item the filler, or {@code null} for none
+     */
+    protected final void setFiller(@Nullable ItemStack item) {
+        this.filler = item == null ? null : item.clone();
+    }
+
+    /**
+     * Returns the slots the filler of {@link #setFiller(ItemStack)} never covers. Lists leave their
+     * content slots empty and deposit menus their deposit slots.
+     *
+     * @return the slots, none by default
+     */
+    protected Collection<Integer> fillerSkips() {
+        return List.of();
     }
 
     /**

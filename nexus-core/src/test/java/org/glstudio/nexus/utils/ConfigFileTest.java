@@ -197,6 +197,50 @@ class ConfigFileTest {
     }
 
     @Test
+    void writesUnderASectionOnlyTheJarHasGoToTheFile() throws IOException {
+        Files.writeString(folder.resolve("database.yml"), "config-version: 1\ntype: sqlite\n", StandardCharsets.UTF_8);
+        ConfigFile file = new ConfigFile(FakePlugin.create(folder.toFile(),
+                Map.of("database.yml", "config-version: 2\nmysql:\n  host: localhost\n  pool:\n    size: 10\n")), "database.yml");
+
+        file.set("mysql.host", "db.internal");
+        file.createSection("mysql.pool", Map.of("size", 25));
+        assertTrue(file.saveAtomically());
+
+        YamlConfiguration disk = YamlConfiguration.loadConfiguration(folder.resolve("database.yml").toFile());
+        assertEquals("db.internal", disk.getString("mysql.host"));
+        assertEquals(25, disk.getInt("mysql.pool.size"));
+        assertEquals("localhost", file.bundled().getString("mysql.host"));
+    }
+
+    @Test
+    void aMigrationStepSeesTheFileAlone() throws IOException {
+        ConfigFile file = load();
+        boolean[] seen = new boolean[2];
+
+        ConfigMigrator.of(file).step(2, cfg -> {
+            seen[0] = cfg.getConfigurationSection("list-in-jar") != null || cfg.getConfigurationSection("only-in-jar") != null;
+            seen[1] = cfg.isConfigurationSection("limits");
+            cfg.set("moved.delay", cfg.getInt("delay", 0));
+        }).migrate(2);
+
+        assertFalse(seen[0]);
+        assertTrue(seen[1]);
+        assertEquals(10, YamlConfiguration.loadConfiguration(folder.resolve("config.yml").toFile()).getInt("moved.delay"));
+    }
+
+    @Test
+    void aMigrationStepDoesNotBorrowAJarSection() throws IOException {
+        Files.writeString(folder.resolve("config.yml"), "config-version: 1\ndelay: 10\n", StandardCharsets.UTF_8);
+        ConfigFile file = new ConfigFile(FakePlugin.create(folder.toFile(), Map.of("config.yml", BUNDLED)), "config.yml");
+        Object[] seen = new Object[1];
+
+        ConfigMigrator.of(file).step(2, cfg -> seen[0] = cfg.getConfigurationSection("limits")).migrate(2);
+
+        assertNull(seen[0]);
+        assertNotNull(file.getConfigurationSection("limits"));
+    }
+
+    @Test
     void problemsCollectorReportsOnlyPresentKeys() throws IOException {
         ConfigFile file = load();
         ConfigProblems problems = new ConfigProblems();

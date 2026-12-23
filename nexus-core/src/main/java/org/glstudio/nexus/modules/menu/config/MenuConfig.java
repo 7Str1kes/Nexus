@@ -24,13 +24,15 @@ import java.util.Objects;
  * A menu file ({@code menus/*.yml}) read as items, slots and titles.
  *
  * <p>Item sections use the keys {@code material, amount, name, lore, custom-model-data, glow,
- * unbreakable, item-flags, skull-owner, item-model, slot, slots}, spelled in the file's
+ * unbreakable, item-flags, skull-owner, texture, item-model, slot, slots}, spelled in the file's
  * {@link KeyStyle} ({@code custom-model-data} or {@code CUSTOM_MODEL_DATA}). Names and lore are written
  * in the file's {@link TextFormat}, and every method that builds an item accepts placeholder pairs
  * (see {@link Placeholders#apply(String, Object...)}).
  *
- * <p>A path without a section, or a section without a slot, simply produces no button: removing an
- * item from the file removes it from the menu.
+ * <p>A path without a section, or a section without a slot, simply produces no button. A section the
+ * server's file does not have is read from the jar's copy, so an item of the default file is removed
+ * by turning it off: giving its path a plain value such as {@code none}, or {@code enabled: false} in
+ * its section (see {@link #isDisabled(String)}). Every method that places items respects it.
  */
 public final class MenuConfig {
 
@@ -120,13 +122,28 @@ public final class MenuConfig {
     // ─── item level ──────────────────────────────────────────────────────────────
 
     /**
-     * Returns whether {@code path} is an item section.
+     * Returns whether the server's file turns an item off: it gives {@code path} a plain value instead
+     * of a section ({@code none}, {@code false}, {@code off}...), or the item's section has
+     * {@code enabled: false}. A section missing from the file comes from the jar's copy, so this is how
+     * an item, the filler or the {@code extra} section of the default file is removed.
      *
      * @param path the item path
-     * @return {@code true} if the section exists
+     * @return {@code true} if the item is turned off
+     */
+    public boolean isDisabled(String path) {
+        if (file.contains(path) && !(file.get(path) instanceof ConfigurationSection)) return true;
+        ConfigurationSection section = section(path);
+        return section != null && !section.getBoolean(style.resolve(section, "enabled"), true);
+    }
+
+    /**
+     * Returns whether {@code path} is an item section that is not turned off.
+     *
+     * @param path the item path
+     * @return {@code true} if the section exists and is not turned off with {@link #isDisabled(String)}
      */
     public boolean has(String path) {
-        return section(path) != null;
+        return !isDisabled(path) && section(path) != null;
     }
 
     /**
@@ -143,9 +160,10 @@ public final class MenuConfig {
      * Returns the slot of an item.
      *
      * @param path the item path
-     * @return the slot, or {@link #NO_SLOT}
+     * @return the slot, or {@link #NO_SLOT} if it has none or is turned off
      */
     public int slot(String path) {
+        if (isDisabled(path)) return NO_SLOT;
         ConfigurationSection section = section(path);
         return section == null ? NO_SLOT : section.getInt(style.resolve(section, "slot"), NO_SLOT);
     }
@@ -167,11 +185,11 @@ public final class MenuConfig {
      * single {@code slot}.
      *
      * @param path the item path
-     * @return the slots, empty if none
+     * @return the slots, empty if none or if the item is turned off
      */
     public List<Integer> slots(String path) {
         ConfigurationSection section = section(path);
-        if (section == null) return new ArrayList<>();
+        if (section == null || isDisabled(path)) return new ArrayList<>();
         String key = style.resolve(section, "slots");
         if (section.contains(key)) return MenuConfigUtils.parseSlots(section, key);
         int slot = slot(path);
@@ -219,7 +237,9 @@ public final class MenuConfig {
     }
 
     /**
-     * Builds an item's button without a click handler, applying placeholders to name and lore.
+     * Builds an item's button without a click handler, applying placeholders to name and lore. It does
+     * not look at {@link #isDisabled(String)}: a menu that places the button at a fixed slot checks
+     * {@link #has(String)} first.
      *
      * @param path  the item path
      * @param pairs alternating tokens and values
@@ -248,6 +268,8 @@ public final class MenuConfig {
             NamespacedKey key = NamespacedKey.fromString(section.getString(itemModel, "").toLowerCase(Locale.ROOT));
             if (key != null) builder.itemModel(key);
         }
+        String texture = style.resolve(section, "texture");
+        if (section.contains(texture)) builder.texture(section.getString(texture));
         List<String> flags = new ArrayList<>(section.getStringList(style.resolve(section, "item-flags")));
         flags.addAll(section.getStringList(style.resolve(section, "flags")));
         for (String flag : flags) {
@@ -298,11 +320,12 @@ public final class MenuConfig {
      * placed. Call it after the menu's functional buttons.
      *
      * @param buttons the menu's buttons
-     * @param path    the section holding free-form decorative items, e.g. {@code extra}
+     * @param path    the section holding free-form decorative items, e.g. {@code extra}; turning it off
+     *                removes them all
      */
     public void putExtras(Map<Integer, Button> buttons, String path) {
         ConfigurationSection section = section(path);
-        if (section == null) return;
+        if (section == null || isDisabled(path)) return;
         for (String key : section.getKeys(false)) {
             String itemPath = path + "." + key;
             Button button = builder(itemPath).build();
@@ -375,10 +398,19 @@ public final class MenuConfig {
      * Returns the filler item at {@code path}.
      *
      * @param path the filler section, e.g. {@code filler}
-     * @return the item, or {@code null} if the file has none
+     * @return the item, or {@code null} if the file has none or turns it off
      */
     public ItemStack filler(String path) {
         return has(path) ? item(path) : null;
+    }
+
+    /**
+     * Returns the {@code filler} item, for {@link org.glstudio.nexus.modules.menu.Menu#setFiller}.
+     *
+     * @return the item, or {@code null} if the file has none or turns it off ({@code filler: none})
+     */
+    public ItemStack filler() {
+        return filler("filler");
     }
 
     /**

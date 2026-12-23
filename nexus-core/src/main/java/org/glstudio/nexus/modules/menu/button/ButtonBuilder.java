@@ -1,6 +1,9 @@
 package org.glstudio.nexus.modules.menu.button;
 
+import com.destroystokyo.paper.profile.PlayerProfile;
+import com.destroystokyo.paper.profile.ProfileProperty;
 import net.kyori.adventure.text.Component;
+import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.OfflinePlayer;
@@ -17,9 +20,11 @@ import org.glstudio.nexus.utils.ItemBuilder;
 import org.glstudio.nexus.utils.LoggerUtils;
 import org.glstudio.nexus.utils.TextFormat;
 
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.UUID;
 import java.util.function.Consumer;
 
 /**
@@ -353,6 +358,27 @@ public class ButtonBuilder {
         ItemStack stack = itemBuilder.toItemStack();
         if (stack.getItemMeta() instanceof SkullMeta skullMeta) {
             skullMeta.setOwningPlayer(owner);
+            stack.setItemMeta(skullMeta);
+        }
+        return this;
+    }
+
+    /**
+     * Turns the item into a player head showing a skin texture, the Base64 value that DeluxeMenus calls
+     * {@code basehead-}. The name, lore and the rest are kept.
+     *
+     * @param base64 the texture value; blank does nothing
+     * @return this builder
+     */
+    public ButtonBuilder texture(String base64) {
+        if (base64 == null || base64.isBlank()) return this;
+        ItemStack stack = itemBuilder.toItemStack();
+        if (stack.getType() != Material.PLAYER_HEAD) material(Material.PLAYER_HEAD);
+        if (stack.getItemMeta() instanceof SkullMeta skullMeta) {
+            String value = base64.trim();
+            PlayerProfile profile = Bukkit.createProfile(UUID.nameUUIDFromBytes(value.getBytes(StandardCharsets.UTF_8)), "");
+            profile.setProperty(new ProfileProperty("textures", value));
+            skullMeta.setPlayerProfile(profile);
             stack.setItemMeta(skullMeta);
         }
         return this;
