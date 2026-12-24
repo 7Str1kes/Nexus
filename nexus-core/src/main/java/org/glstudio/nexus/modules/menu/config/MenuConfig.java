@@ -414,6 +414,16 @@ public final class MenuConfig {
     }
 
     /**
+     * Returns the {@code inner-filler} item, for {@link org.glstudio.nexus.modules.menu.Menu#setInnerFiller}:
+     * with it the {@code filler} only covers the outer ring and this covers the inside.
+     *
+     * @return the item, or {@code null} if the file has none or turns it off ({@code inner-filler: none})
+     */
+    public ItemStack innerFiller() {
+        return filler("inner-filler");
+    }
+
+    /**
      * Builds the previous and next page buttons of {@code menu} from two item paths. Each is placed
      * only when there is a page to go to.
      *

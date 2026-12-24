@@ -2,7 +2,7 @@
 
 Nexus es la librería común de los plugins `GL-*` para Paper. No es un plugin: cada plugin la empaqueta (shade) dentro de su jar y usa su propia copia. Como Paper resuelve primero las clases del jar de cada plugin, el estado estático de Nexus (prefijo de consola, mensajes de comandos...) es independiente en cada plugin.
 
-Versión actual: **2.6.0**. Cambios por versión en `CHANGELOG.md`.
+Versión actual: **2.7.0**. Cambios por versión en `CHANGELOG.md`.
 
 ## Índice
 
@@ -41,7 +41,7 @@ Se publica en JitPack como build multimódulo:
 ```toml
 # gradle/libs.versions.toml
 [versions]
-nexus = "v2.6.0"
+nexus = "v2.7.0"
 
 [libraries]
 nexus-core = { module = "com.github.7Str1kes.Nexus:nexus-core", version.ref = "nexus" }
@@ -420,6 +420,17 @@ public class RestockMenu extends DepositMenu {
 Una sección que falta en el archivo del servidor se lee de la copia del jar, así que borrar un ítem no lo quita. Para quitarlo se **apaga**: se le da un valor que no es una sección (`close: none`, `false`, `off`) o `enabled: false` en su sección. `MenuConfig.isDisabled(ruta)` lo dice, y `has`, `slot`, `slots`, `put`, `putGated`, `putExtras` (también `extra: none` entero), `pageControls` y `filler` lo respetan. `builder(ruta)` no mira nada: un botón en un hueco fijo comprueba `has(ruta)` antes.
 
 El relleno se pinta solo: `setFiller(config.filler())` en el constructor del menú, y después de cada `render()` el `Menu` lo pone en todos los huecos sin botón ni ítem, salvo los de `fillerSkips()` (los de contenido en `PaginatedMenu` y `AsyncPaginatedMenu`, los de depósito en `DepositMenu`). `config.filler()` es `null` con `filler: none`.
+
+Para un borde de un color y el interior de otro, añade `setInnerFiller(config.innerFiller())`: con una sección `inner-filler` en el archivo, `filler` solo cubre el anillo exterior (la primera y la última fila y la primera y la última columna) y `inner-filler` el resto. Sin ella (o con `inner-filler: none`), `filler` lo cubre todo como siempre. `ConfirmMenu.fromConfig` lee `inner-filler` igual (`Builder.innerFiller(item)`).
+
+```yaml
+filler:                                         # el borde
+  material: PURPLE_STAINED_GLASS_PANE
+  name: " "
+inner-filler:                                   # el interior
+  material: MAGENTA_STAINED_GLASS_PANE
+  name: " "
+```
 
 ```yaml
 title: "<dark_gray>Mis casas"
@@ -872,6 +883,12 @@ bus.close();
 
 - `Cuboid`, `Sphere`, `Cylinder`, `Ellipsoid`: iterables de bloques, contención de ubicaciones y entidades, caras, expansión y contracción.
 - `CC`: legacy (`&`, `&#rrggbb`), MiniMessage (acepta códigos legacy), entrada de usuario segura (`componentOfUserInput`), `legacy(Component)` y `plain(Component)`.
+  - `CC.escapeMiniMessage(texto)`: un valor que escribió un jugador, para meterlo en una plantilla MiniMessage sin que se lea como etiquetas (ni siquiera si otro plugin, como Nexo, relee el mensaje).
+  - `CC.legacyInputAsMiniMessage(texto)`: lo mismo para texto de un jugador con códigos `&` que se deben ver (mensajes, motivos, notas, etiquetas de clan).
+  - `CC.neutralizeTags(texto o componente)`: rompe con un carácter invisible las etiquetas estándar de MiniMessage, para que nadie que relea el texto las active; deja los glifos.
+  - `CC.legacyAsMiniMessage(texto)`: un texto con códigos legacy que viene de fuera (el nombre de un encantamiento de otro plugin, un prefijo de rango, el nombre de un ítem) escrito en MiniMessage con el mismo aspecto: un color cierra los formatos de antes, también los de la plantilla, como en legacy; el texto se cierra al final para que ni sus formatos ni sus colores pasen al resto de la plantilla (un reset sí la reinicia, como en legacy), y `<` y `\` se escapan.
+  - `Placeholders.papiMiniMessage(jugador, texto)`: PlaceholderAPI en un texto MiniMessage, con cada valor metido por `CC.legacyAsMiniMessage` (prefijos y nicks en códigos legacy se ven igual que en legacy).
+  - `CC.migrateToMiniMessage(texto)` y `ConfigMigrator.textsToMiniMessage(sección, rutas...)`: el paso de migración de un archivo escrito con códigos legacy a MiniMessage con el mismo aspecto (sube `config-version` y llama a `textsToMiniMessage` con las secciones de texto; lo que no es texto no se toca).
 - `ItemBuilder`, `LocationUtils`, `TitleUtils`, `BossBarBuilder`, `EffectUtils`, `FormatUtils`.
 - `Position`: una ubicación guardada por nombre de mundo, que existe aunque el mundo no esté cargado. `Position.of(location)`, `read(section)`/`write(section, ruta)`, `toLocation()` (`null` sin mundo), `add`, `withRotation`, `chunkX`/`chunkZ`.
 - `DateFormats.of(config, "date-format", DateFormats.DEFAULT_PATTERN, zone)`: un `DateTimeFormatter` (seguro entre hilos) con la zona ya puesta; un patrón no válido se avisa y usa el de respaldo. `DateFormats.format(formatter, epochMillis)`.

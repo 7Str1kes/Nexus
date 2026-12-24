@@ -2,6 +2,20 @@
 
 Todas las versiones siguen [Semantic Versioning](https://semver.org/lang/es/). Las etiquetas de git llevan prefijo `v` (`v2.0.0`), que es la versión que se pide a JitPack.
 
+## [2.7.0] — 2026-12-25
+
+### Añadido
+
+- **`CC.legacyAsMiniMessage(texto)`**: reescribe un texto con códigos legacy (`&`, `§`, hex) en MiniMessage que se ve igual que con `CC.component`, para meter en una plantilla MiniMessage textos que llegan de otros plugins o de ítems. A diferencia de `legacyToMiniMessage`, un color cierra los formatos anteriores, también los de la plantilla (como en legacy); el texto se cierra al final, así que ni sus formatos ni sus colores pasan al resto de la plantilla (un código de reset sí la reinicia, como en legacy), y `<` y `\` se escapan.
+- **`CC.neutralizeTags(texto)`** (y su versión para componentes) y **`CC.legacyInputAsMiniMessage(texto)`**: rompen las etiquetas estándar de MiniMessage de un texto que escribió un jugador con un carácter invisible (U+200C, ancho 0 en el juego) tras su `<`, para que ningún plugin que vuelva a leer el mensaje como MiniMessage (Nexo lo hace para pintar sus glifos) pueda convertir en etiqueta real lo que se mostró como texto: un color o un clic que ejecuta un comando. Los glifos y las etiquetas que no son de MiniMessage quedan igual.
+- **`Placeholders.papiMiniMessage(jugador, texto)`**: resuelve PlaceholderAPI en un texto MiniMessage metiendo cada valor con `CC.legacyAsMiniMessage`, así los prefijos de rango y los nicks en códigos legacy se ven como en legacy y ningún valor puede añadir etiquetas.
+- **Borde e interior de colores distintos**: `Menu.setInnerFiller(item)` y `MenuConfig.innerFiller()` (la sección `inner-filler`). Con ella, el relleno de `setFiller` solo cubre el anillo exterior del menú (primera y última fila, primera y última columna) y el relleno interior el resto; sin ella todo sigue igual. `ConfirmMenu.fromConfig` también lee `inner-filler` (`Builder.innerFiller`).
+- **`CC.migrateToMiniMessage(texto)`** y **`ConfigMigrator.textsToMiniMessage(sección, rutas...)`**: el paso de migración que pasa los archivos de un plugin de códigos legacy a MiniMessage sin cambiar cómo se ven (un color cierra los formatos anteriores, `&r` pasa a `<reset>`, los formatos abiertos se cierran al final y `<` y `\` se escapan; un `#RRGGBB` suelto se deja igual, porque en un archivo suele ser un ajuste de color), con etiquetas limpias (`<green>`, `<#RRGGBB>`) para que el archivo quede como uno escrito a mano. `textsToMiniMessage` recorre los textos y las listas de textos de las rutas dadas (o de toda la sección) y devuelve cuántos cambió.
+
+### Cambiado
+
+- **`CC.escapeMiniMessage`** y **`CC.componentOfUserInput`** rompen también las etiquetas con `CC.neutralizeTags`: lo que escribe un jugador se ve igual y ya no se puede activar aunque otro plugin relea el mensaje.
+
 ## [2.6.0] — 2026-12-23
 
 ### Añadido

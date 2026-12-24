@@ -2,6 +2,7 @@ package org.glstudio.nexus.modules.menu.placeholder;
 
 import org.bukkit.Bukkit;
 import org.bukkit.OfflinePlayer;
+import org.glstudio.nexus.utils.CC;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -9,6 +10,8 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Single-pass placeholder substitution. Recognises both {@code %token%} and {@code {token}}, so
@@ -20,6 +23,7 @@ import java.util.Map;
  */
 public final class Placeholders {
 
+    private static final Pattern PAPI_TOKEN = Pattern.compile("%[^%\\s]+%");
     private static volatile Boolean papiPresent;
 
     private Placeholders() {
@@ -148,6 +152,28 @@ public final class Placeholders {
             // PlaceholderAPI misbehaving shouldn't take the caller down with it.
             return text;
         }
+    }
+
+    /**
+     * Resolves PlaceholderAPI placeholders in a MiniMessage text. Each value goes in through
+     * {@link CC#legacyAsMiniMessage(String)}: the legacy colours most placeholders return (rank prefixes, nicknames)
+     * look as they did in legacy text, and a value can never add tags of its own. A placeholder PlaceholderAPI does
+     * not know is left as written.
+     *
+     * @param player the player to resolve against, may be {@code null}
+     * @param text   the MiniMessage text
+     * @return the text with its placeholders resolved, or unchanged without PlaceholderAPI
+     */
+    public static String papiMiniMessage(OfflinePlayer player, String text) {
+        if (text == null || text.indexOf('%') < 0 || !isPapiPresent()) return text;
+        Matcher token = PAPI_TOKEN.matcher(text);
+        StringBuilder out = new StringBuilder(text.length());
+        while (token.find()) {
+            String value = papi(player, token.group());
+            String replacement = value == null || value.equals(token.group()) ? token.group() : CC.legacyAsMiniMessage(value);
+            token.appendReplacement(out, Matcher.quoteReplacement(replacement));
+        }
+        return token.appendTail(out).toString();
     }
 
     /**

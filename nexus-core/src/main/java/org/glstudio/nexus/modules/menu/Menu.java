@@ -56,6 +56,7 @@ public abstract class Menu {
 
     private boolean destroyed = false;
     private @Nullable ItemStack filler;
+    private @Nullable ItemStack innerFiller;
 
     /**
      * Creates the menu and its inventory. Nothing is shown until {@link #open()}.
@@ -132,12 +133,31 @@ public abstract class Menu {
 
     private void renderAndFill() {
         render();
-        if (filler == null) return;
+        if (filler == null && innerFiller == null) return;
         Collection<Integer> skipped = fillerSkips();
-        Button button = Button.of(filler);
-        for (int slot = 0; slot < inventory.getSize(); slot++) {
-            if (!buttons.containsKey(slot) && inventory.getItem(slot) == null && !skipped.contains(slot)) place(slot, button);
+        Button outer = filler == null ? null : Button.of(filler);
+        Button inner = innerFiller == null ? outer : Button.of(innerFiller);
+        int size = inventory.getSize();
+        for (int slot = 0; slot < size; slot++) {
+            if (buttons.containsKey(slot) || inventory.getItem(slot) != null || skipped.contains(slot)) continue;
+            Button button = isRingSlot(slot, size) ? outer : inner;
+            if (button != null) place(slot, button);
         }
+    }
+
+    /**
+     * Returns whether a slot is on the outer ring of a menu: the first and last rows and the first and
+     * last columns.
+     *
+     * @param slot the slot
+     * @param size the menu size
+     * @return whether the slot is on the ring
+     */
+    static boolean isRingSlot(int slot, int size) {
+        int rows = size / 9;
+        int row = slot / 9;
+        int col = slot % 9;
+        return row == 0 || row == rows - 1 || col == 0 || col == 8;
     }
 
     /**
@@ -392,6 +412,18 @@ public abstract class Menu {
      */
     protected final void setFiller(@Nullable ItemStack item) {
         this.filler = item == null ? null : item.clone();
+    }
+
+    /**
+     * Sets the item drawn after every render in the empty slots off the outer ring (first and last rows,
+     * first and last columns), so the ring keeps the {@link #setFiller(ItemStack) filler} and the inside
+     * gets another colour. The slots of {@link #fillerSkips()} stay empty too. Menus read it from their
+     * file with {@link org.glstudio.nexus.modules.menu.config.MenuConfig#innerFiller()}.
+     *
+     * @param item the inner filler, or {@code null} to draw the filler everywhere
+     */
+    protected final void setInnerFiller(@Nullable ItemStack item) {
+        this.innerFiller = item == null ? null : item.clone();
     }
 
     /**

@@ -47,10 +47,12 @@ public final class ConfirmMenu extends Menu {
                          int displaySlot, ItemStack displayItem,
                          List<Integer> confirmSlots, ItemStack confirmItem,
                          List<Integer> cancelSlots, ItemStack cancelItem,
-                         ItemStack borderItem, ItemStack fillerItem, Map<Integer, ItemStack> extraItems,
+                         ItemStack borderItem, ItemStack fillerItem, ItemStack innerFillerItem,
+                         Map<Integer, ItemStack> extraItems,
                          Map<Integer, Button> actionButtons, Runnable onConfirm, Runnable onCancel, Runnable onClosed) {
         super(manager, viewer, title, size);
         setFiller(fillerItem);
+        setInnerFiller(innerFillerItem);
         this.displaySlot = displaySlot;
         this.displayItem = displayItem;
         this.confirmSlots = List.copyOf(confirmSlots);
@@ -118,7 +120,8 @@ public final class ConfirmMenu extends Menu {
 
     /**
      * Starts a dialog laid out by a menu file: {@code title}, {@code size} (27 by default),
-     * {@code filler}, the items {@code items.display}, {@code items.confirm} and {@code items.cancel}
+     * {@code filler} (and {@code inner-filler} for another colour off the outer ring), the items
+     * {@code items.display}, {@code items.confirm} and {@code items.cancel}
      * (each with {@code slot} or {@code slots}), and the decorative {@code extra} section. Any of them can be turned off with {@code none}
      * ({@link MenuConfig#isDisabled(String)}). Set what happens with {@link Builder#onConfirm(Runnable)}
      * and {@link Builder#onCancel(Runnable)}, and replace the display item with
@@ -152,7 +155,8 @@ public final class ConfirmMenu extends Menu {
         Builder builder = builder(manager, viewer)
                 .title(config.format() == TextFormat.MINIMESSAGE ? CC.legacy(CC.miniMessage(title)) : CC.t(title))
                 .size(p.isEmpty() ? config.size(27) : config.integer(p + "size", 27))
-                .filler(config.filler(p + "filler"));
+                .filler(config.filler(p + "filler"))
+                .innerFiller(config.filler(p + "inner-filler"));
         if (config.has(p + "items.display")) builder.display(config.slot(p + "items.display"), config.item(p + "items.display", pairs));
         builder.confirmSlots = config.slots(p + "items.confirm");
         builder.confirmItem = config.has(p + "items.confirm") ? config.item(p + "items.confirm", pairs) : null;
@@ -218,6 +222,7 @@ public final class ConfirmMenu extends Menu {
         private final Map<Integer, Button> actionButtons = new HashMap<>();
         private ItemStack borderItem;
         private ItemStack fillerItem;
+        private ItemStack innerFillerItem;
         private Map<Integer, ItemStack> extraItems;
         private Runnable onConfirm = () -> {
         };
@@ -377,6 +382,18 @@ public final class ConfirmMenu extends Menu {
         }
 
         /**
+         * Fills the slots off the outer ring with another decorative item, so the filler only covers the
+         * ring.
+         *
+         * @param item the item, or {@code null} to draw the filler everywhere
+         * @return this builder
+         */
+        public Builder innerFiller(ItemStack item) {
+            this.innerFillerItem = item;
+            return this;
+        }
+
+        /**
          * Adds a decorative or informational item at a fixed slot.
          *
          * @param slot the slot
@@ -396,7 +413,8 @@ public final class ConfirmMenu extends Menu {
          */
         public ConfirmMenu build() {
             return new ConfirmMenu(manager, viewer, title, size, displaySlot, displayItem,
-                    confirmSlots, confirmItem, cancelSlots, cancelItem, borderItem, fillerItem, extraItems, actionButtons,
+                    confirmSlots, confirmItem, cancelSlots, cancelItem, borderItem, fillerItem, innerFillerItem,
+                    extraItems, actionButtons,
                     onConfirm, onCancel, onClosed);
         }
 

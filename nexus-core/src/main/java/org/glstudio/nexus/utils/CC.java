@@ -1,6 +1,7 @@
 package org.glstudio.nexus.utils;
 
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.TextReplacementConfig;
 import net.kyori.adventure.text.minimessage.MiniMessage;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
@@ -9,7 +10,9 @@ import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.ChatColor;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -41,6 +44,17 @@ public final class CC {
     private static final MiniMessage USER_SAFE_MINI = MiniMessage.builder().tags(USER_SAFE_TAGS).build();
 
     private static final Map<Character, String> SECTION_TAGS = new HashMap<>();
+    /** The {@code <} of a standard MiniMessage tag, opening, closing or negated. */
+    private static final Pattern STANDARD_TAG = Pattern.compile("<(?=/?!?(?:#[0-9a-f]{6}|(?:color|colour|c|black|"
+            + "dark_blue|dark_green|dark_aqua|dark_red|dark_purple|gold|gray|grey|dark_gray|dark_grey|blue|green|aqua|"
+            + "red|light_purple|yellow|white|bold|b|italic|i|em|underlined|u|strikethrough|st|obfuscated|obf|reset|"
+            + "click|hover|key|lang|tr|translate|lang_or|tr_or|translate_or|insert|insertion|rainbow|gradient|"
+            + "transition|font|newline|br|selector|sel|score|nbt|data|pride|shadow|shadow_color|sprite|head|pre)"
+            + "(?=[:>])))", Pattern.CASE_INSENSITIVE);
+    /** A {@code <} followed by U+200C, a character the game draws with no width. */
+    private static final String TAG_BREAK = "<\u200C";
+    private static final String NO_FORMATS = "<!bold><!italic><!underlined><!strikethrough><!obfuscated>";
+    private static final String END_NO_FORMATS = "</!obfuscated></!strikethrough></!underlined></!italic></!bold>";
 
     static {
         SECTION_TAGS.put('0', "<black>");
@@ -231,7 +245,8 @@ public final class CC {
 
     /**
      * Parses text typed by a player. In MiniMessage only colour and decoration tags are honoured, so
-     * a player cannot inject click or hover events.
+     * a player cannot inject click or hover events. Any other tag left in the text is broken with
+     * {@link #neutralizeTags(Component)}, so a plugin that reads the message again cannot honour it either.
      *
      * @param text       the text
      * @param allowColor {@code false} to show the text literally
@@ -240,21 +255,235 @@ public final class CC {
      */
     public static Component componentOfUserInput(String text, boolean allowColor, TextFormat format) {
         String safe = stripSection(text);
-        if (!allowColor) return Component.text(safe);
+        if (!allowColor) return Component.text(neutralizeTags(safe));
 
         return format == TextFormat.MINIMESSAGE
-                ? USER_SAFE_MINI.deserialize(legacyToMiniMessage(safe))
-                : component(safe);
+                ? neutralizeTags(USER_SAFE_MINI.deserialize(legacyToMiniMessage(safe)))
+                : component(neutralizeTags(safe));
     }
 
     /**
-     * Escapes MiniMessage tags, so the text is shown literally when embedded in a template.
+     * Escapes MiniMessage tags, so text a player wrote is shown literally when embedded in a template.
+     * The tags are also broken with {@link #neutralizeTags(String)}, so a plugin that reads the message again
+     * cannot honour them either.
      *
      * @param text the text, may be {@code null}
      * @return the escaped text
      */
     public static String escapeMiniMessage(String text) {
-        return text == null ? "" : MINI.escapeTags(text);
+        return text == null ? "" : MINI.escapeTags(neutralizeTags(text));
+    }
+
+    /**
+     * Breaks every standard MiniMessage tag in the text ({@code <red>}, {@code <click:...>}, {@code <#RRGGBB>}...)
+     * with an invisible character after its {@code <}, so no later MiniMessage pass can honour it. Some plugins
+     * read every message the server sends again as MiniMessage (Nexo does it to draw its glyphs), which would
+     * otherwise turn a tag a player typed, shown as text, into a real one: a colour, or a click that runs a
+     * command. Tags that are not MiniMessage's own, such as glyph placeholders, are left as written. The
+     * character is U+200C, which the game draws with no width.
+     *
+     * @param text the text, may be {@code null}
+     * @return the text with its standard tags broken, empty for {@code null}
+     */
+    public static String neutralizeTags(String text) {
+        return text == null ? "" : STANDARD_TAG.matcher(text).replaceAll(TAG_BREAK);
+    }
+
+    /**
+     * Breaks the standard MiniMessage tags written as text inside a component, like
+     * {@link #neutralizeTags(String)}; the component's own colours and events are kept.
+     *
+     * @param component the component, may be {@code null}
+     * @return the component with the tags in its text broken
+     */
+    public static Component neutralizeTags(Component component) {
+        if (component == null) return Component.empty();
+        return component.replaceText(TextReplacementConfig.builder().match(STANDARD_TAG).replacement(TAG_BREAK).build());
+    }
+
+    /**
+     * Rewrites text a player typed with legacy codes as MiniMessage, like {@link #legacyAsMiniMessage(String)},
+     * with its standard MiniMessage tags broken by {@link #neutralizeTags(String)}: for chat messages, reasons,
+     * notes or names a player chose. Text from another plugin (a rank prefix, an enchantment name) goes through
+     * {@link #legacyAsMiniMessage(String)}, which leaves it exactly as written.
+     *
+     * @param text text a player typed, {@code &} codes included, may be {@code null}
+     * @return the same text in MiniMessage, empty for {@code null}
+     */
+    public static String legacyInputAsMiniMessage(String text) {
+        return legacyAsMiniMessage(neutralizeTags(text));
+    }
+
+    /**
+     * Rewrites legacy text as MiniMessage that looks exactly as {@link #component(String)} shows it, to place text
+     * written with legacy codes (an enchantment name from another plugin, a rank prefix, an item name) inside a
+     * MiniMessage template. Unlike {@link #legacyToMiniMessage(String)}, a colour code ends the formats before it,
+     * those of the template around the text included, as it does in legacy text; the text is closed at the end, so
+     * neither its formats nor its colours spill into the rest of the template (a reset code still resets the
+     * template, as in legacy text); and a {@code <} or {@code \} is escaped so it is shown as written.
+     *
+     * @param text text with {@code &} or {@code §} codes (hex forms included), may be {@code null}
+     * @return the same text in MiniMessage, empty for {@code null}
+     */
+    public static String legacyAsMiniMessage(String text) {
+        if (text == null || text.isEmpty()) return "";
+
+        String legacy = t(text);
+        int length = legacy.length();
+        StringBuilder out = new StringBuilder(length + 16);
+        Deque<String> open = new ArrayDeque<>();
+        // Set once the first colour code has switched off the template's formats; closed at the end.
+        boolean isolated = false;
+        int i = 0;
+
+        while (i < length) {
+            char c = legacy.charAt(i);
+
+            if (c == SECTION && i + 1 < length) {
+                char code = Character.toLowerCase(legacy.charAt(i + 1));
+
+                if (code == 'x' && i + 13 < length) {
+                    StringBuilder hex = new StringBuilder(6);
+                    for (int k = 0; k < 6 && legacy.charAt(i + 2 + k * 2) == SECTION
+                            && isHexDigit(legacy.charAt(i + 3 + k * 2)); k++) {
+                        hex.append(legacy.charAt(i + 3 + k * 2));
+                    }
+                    if (hex.length() == 6) {
+                        closeFormats(out, open);
+                        if (!isolated) {
+                            out.append(NO_FORMATS);
+                            isolated = true;
+                        }
+                        out.append("<color:#").append(hex).append('>');
+                        i += 14;
+                        continue;
+                    }
+                }
+
+                String tag = SECTION_TAGS.get(code);
+                if (tag != null) {
+                    if (code == 'r') {
+                        open.clear();
+                        isolated = false;
+                        out.append(tag);
+                    } else if (code >= 'k' && code <= 'o') {
+                        if (!open.contains(tag)) {
+                            out.append(tag);
+                            open.push(tag);
+                        }
+                    } else {
+                        closeFormats(out, open);
+                        if (!isolated) {
+                            out.append(NO_FORMATS);
+                            isolated = true;
+                        }
+                        out.append(tag);
+                    }
+                    i += 2;
+                    continue;
+                }
+            }
+
+            if (c == '<' || c == '\\') out.append('\\');
+            out.append(c);
+            i++;
+        }
+
+        closeFormats(out, open);
+        if (isolated) out.append(END_NO_FORMATS);
+        return out.toString();
+    }
+
+    /**
+     * Rewrites a configured text written with legacy codes as MiniMessage that looks the same, to move a plugin's
+     * files from legacy codes to MiniMessage. A colour code closes the formats before it and a reset becomes
+     * {@code <reset>}, as in legacy text; the formats still open at the end are closed, so the text can also be
+     * placed inside another; and a {@code <} or {@code \} is escaped, since legacy text showed it as written.
+     * Unlike {@link #legacyAsMiniMessage(String)}, it does not switch off the formats of a template around it. A
+     * bare {@code #RRGGBB} is left as written: in a configuration file it is a colour setting more often than text.
+     *
+     * @param text text with {@code &} or {@code §} codes, {@code &#RRGGBB} or {@code &x&R&R&G&G&B&B}, may be
+     *             {@code null}
+     * @return the text in MiniMessage, empty for {@code null}
+     */
+    public static String migrateToMiniMessage(String text) {
+        if (text == null || text.isEmpty()) return "";
+
+        int length = text.length();
+        StringBuilder out = new StringBuilder(length + 16);
+        // Each open format with the length of the output right after its tag, to drop it if nothing follows.
+        Deque<Map.Entry<String, Integer>> open = new ArrayDeque<>();
+        int i = 0;
+
+        while (i < length) {
+            char c = text.charAt(i);
+            boolean marker = c == '&' || c == SECTION;
+
+            if (marker && i + 7 < length && text.charAt(i + 1) == '#' && isHex(text, i + 2, 6)) {
+                closeMigrated(out, open);
+                out.append("<#").append(text, i + 2, i + 8).append('>');
+                i += 8;
+                continue;
+            }
+            if (marker && i + 13 < length && (text.charAt(i + 1) == 'x' || text.charAt(i + 1) == 'X')) {
+                StringBuilder hex = new StringBuilder(6);
+                for (int k = 0; k < 6 && text.charAt(i + 2 + k * 2) == c && isHexDigit(text.charAt(i + 3 + k * 2)); k++) {
+                    hex.append(Character.toUpperCase(text.charAt(i + 3 + k * 2)));
+                }
+                if (hex.length() == 6) {
+                    closeMigrated(out, open);
+                    out.append("<#").append(hex).append('>');
+                    i += 14;
+                    continue;
+                }
+            }
+            if (marker && i + 1 < length) {
+                char code = Character.toLowerCase(text.charAt(i + 1));
+                String tag = SECTION_TAGS.get(code);
+                if (tag != null) {
+                    if (code == 'r') {
+                        open.clear();
+                        out.append(tag);
+                    } else if (code >= 'k' && code <= 'o') {
+                        if (open.stream().noneMatch(entry -> entry.getKey().equals(tag))) {
+                            out.append(tag);
+                            open.push(Map.entry(tag, out.length()));
+                        }
+                    } else {
+                        closeMigrated(out, open);
+                        out.append(tag);
+                    }
+                    i += 2;
+                    continue;
+                }
+            }
+
+            if (c == '<' || c == '\\') out.append('\\');
+            out.append(c);
+            i++;
+        }
+
+        closeMigrated(out, open);
+        return out.toString();
+    }
+
+    private static void closeMigrated(StringBuilder out, Deque<Map.Entry<String, Integer>> open) {
+        while (!open.isEmpty()) {
+            Map.Entry<String, Integer> entry = open.pop();
+            String tag = entry.getKey();
+            if (out.length() == entry.getValue()) {
+                out.setLength(out.length() - tag.length());
+            } else {
+                out.append("</").append(tag, 1, tag.length());
+            }
+        }
+    }
+
+    private static void closeFormats(StringBuilder out, Deque<String> open) {
+        while (!open.isEmpty()) {
+            String tag = open.pop();
+            out.append("</").append(tag, 1, tag.length());
+        }
     }
 
     /**

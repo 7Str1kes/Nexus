@@ -2,6 +2,9 @@ package org.glstudio.nexus.utils;
 
 import org.bukkit.configuration.ConfigurationSection;
 
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.TreeMap;
@@ -107,5 +110,51 @@ public final class ConfigMigrator {
      */
     public static boolean rename(ConfigurationSection section, String from, String to) {
         return move(section, from, to);
+    }
+
+    /**
+     * Rewrites as MiniMessage every text under {@code paths} (the whole section when none is given), texts in lists
+     * included, with {@link CC#migrateToMiniMessage(String)}: the step that moves a file written with legacy codes to
+     * MiniMessage without changing how it looks.
+     *
+     * @param section the file or section to edit
+     * @param paths   the keys or sections whose texts are converted; none for all of them
+     * @return how many texts changed
+     */
+    public static int textsToMiniMessage(ConfigurationSection section, String... paths) {
+        if (paths.length == 0) return convertTexts(section, section.getKeys(false));
+        return convertTexts(section, List.of(paths));
+    }
+
+    private static int convertTexts(ConfigurationSection section, Collection<String> keys) {
+        int changed = 0;
+        for (String key : keys) {
+            if (section.isConfigurationSection(key)) {
+                ConfigurationSection child = section.getConfigurationSection(key);
+                changed += convertTexts(child, child.getKeys(false));
+            } else if (section.isList(key)) {
+                List<?> list = section.getList(key);
+                List<Object> converted = new ArrayList<>(list.size());
+                int before = changed;
+                for (Object value : list) {
+                    if (value instanceof String text) {
+                        String migrated = CC.migrateToMiniMessage(text);
+                        if (!migrated.equals(text)) changed++;
+                        converted.add(migrated);
+                    } else {
+                        converted.add(value);
+                    }
+                }
+                if (changed > before) section.set(key, converted);
+            } else if (section.isString(key)) {
+                String text = section.getString(key);
+                String migrated = CC.migrateToMiniMessage(text);
+                if (!migrated.equals(text)) {
+                    section.set(key, migrated);
+                    changed++;
+                }
+            }
+        }
+        return changed;
     }
 }
