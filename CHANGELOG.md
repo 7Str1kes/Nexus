@@ -2,6 +2,22 @@
 
 Todas las versiones siguen [Semantic Versioning](https://semver.org/lang/es/). Las etiquetas de git llevan prefijo `v` (`v2.0.0`), que es la versión que se pide a JitPack.
 
+## [2.8.0] — 2026-12-28
+
+### Añadido
+
+- **Idiomas por carpeta y por jugador** (`modules/lang`): `Languages` (los idiomas de un plugin según `lang` de `config.yml`: un código o `player`), `LocalizedFile` (un archivo en varios idiomas: `LocalizedFile.messages` para `lang/lang_<código>.yml` y `LocalizedFile.inFolder` para menús), `PlayerLanguages` (los idiomas que quiere un jugador: el de GL-Settings si está, si no el de su cliente) y `LanguageMigration` (mueve un `language.yml` antiguo a `lang/` con su idioma detectado y escribe ese `lang` en `config.yml`; coloca los menús en `menus/` con un idioma fijo y en `menus/<código>/` con `player`, moviéndolos al cambiar).
+- **`LanguageFile(LocalizedFile, TextFormat)`**: cada mensaje sale en el idioma de quien lo recibe. Nuevos `raw(viewer, key)`, `raw(viewer, key, fallback)`, `rawList(viewer, key)`, `component(viewer, key, ...)`, `prefix(viewer)`, `fileFor(viewer)` y `getLocalized()`.
+- **`CommandManager.messages(Function, Function)`** y `getNoPermissionMessage(sender)` / `getPlayersOnlyMessage(sender)`: los textos de "sin permiso" y "solo jugadores" por remitente. `LanguageFile.applyTo` los usa.
+- **`ConfigFile(plugin, carpeta, archivo, rutaEnElJar)`** y `load(carpeta, archivo, rutaEnElJar)`: un archivo del disco cuya copia del jar (la que se copia si falta y contra la que se resuelven las claves) está en otra ruta.
+- **`ConfigSet.track(LocalizedFile)`** y `track(Languages)`: `all()` incluye la copia de cada idioma y `reload()` vuelve a leer los idiomas antes que ellas.
+- **`LanguageFile.broadcast(clave, Function<CommandSender, Object[]>)`**: un anuncio con valores calculados para cada receptor, para que las palabras que salen del propio archivo de idioma (como "nadie") vayan en el idioma de quien lo lee.
+
+### Cambiado
+
+- `LanguageFile.broadcast` envía a cada jugador con `send`, en su idioma (antes renderizaba una sola vez sin PlaceholderAPI).
+- `MenuSupport.prompt` pregunta en el idioma del jugador.
+
 ## [2.7.0] — 2026-12-25
 
 ### Añadido

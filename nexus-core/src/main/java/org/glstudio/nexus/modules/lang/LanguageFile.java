@@ -15,10 +15,18 @@ import org.jetbrains.annotations.Nullable;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.Function;
 
 /**
- * The plugin's {@code language.yml}: every player-facing text goes through here, so all wording
- * stays configurable.
+ * The plugin's messages: every player-facing text goes through here, so all wording stays
+ * configurable.
+ *
+ * <p>The messages are one file ({@code language.yml}) or, built from a {@link LocalizedFile}, one file
+ * per language ({@code lang/lang_<code>.yml}). With several languages each message is read from the
+ * file of whoever receives it (see {@link Languages}): {@link #send}, {@link #sendLines},
+ * {@link #actionBar}, the broadcasts and every method that takes a viewer do it on their own, and the
+ * methods without one ({@link #raw(String)}, {@link #component(String, Object...)}...) read the
+ * default language.
  *
  * <p>Placeholders are given as {@code token, value} pairs and substituted in a single pass (see
  * {@link Placeholders#apply(String, Object...)}). The prefix is prepended to single-line messages
@@ -29,7 +37,8 @@ import java.util.Objects;
  */
 public class LanguageFile {
 
-    private final ConfigFile file;
+    private final @Nullable ConfigFile file;
+    private final @Nullable LocalizedFile localized;
     private final TextFormat format;
     private String prefixPath = "prefix";
     private boolean papi;
@@ -42,6 +51,19 @@ public class LanguageFile {
      */
     public LanguageFile(ConfigFile file, TextFormat format) {
         this.file = Objects.requireNonNull(file, "file");
+        this.localized = null;
+        this.format = Objects.requireNonNull(format, "format");
+    }
+
+    /**
+     * Wraps the messages of every language, {@code lang/lang_<code>.yml}.
+     *
+     * @param files  the messages, see {@link LocalizedFile#messages}
+     * @param format how texts are written in them
+     */
+    public LanguageFile(LocalizedFile files, TextFormat format) {
+        this.file = null;
+        this.localized = Objects.requireNonNull(files, "files");
         this.format = Objects.requireNonNull(format, "format");
     }
 
@@ -68,12 +90,31 @@ public class LanguageFile {
     }
 
     /**
-     * Returns the underlying file.
+     * Returns the underlying file: with several languages, the default language's.
      *
      * @return the file
      */
     public ConfigFile getFile() {
-        return file;
+        return fileFor(null);
+    }
+
+    /**
+     * Returns the messages of every language.
+     *
+     * @return the files, or {@code null} for a single {@code language.yml}
+     */
+    public @Nullable LocalizedFile getLocalized() {
+        return localized;
+    }
+
+    /**
+     * Returns the file {@code viewer} reads.
+     *
+     * @param viewer who reads; the console and {@code null} get the default language
+     * @return the file
+     */
+    public ConfigFile fileFor(@Nullable CommandSender viewer) {
+        return localized != null ? localized.of(viewer) : file;
     }
 
     /**
@@ -92,7 +133,18 @@ public class LanguageFile {
      * @return the template, or {@code null} if neither the file nor the jar has it
      */
     public @Nullable String raw(String key) {
-        Object value = file.resolved().get(key);
+        return raw((CommandSender) null, key);
+    }
+
+    /**
+     * Returns the template of {@code key} in {@code viewer}'s language, without prefix or substitutions.
+     *
+     * @param viewer who reads, may be {@code null}
+     * @param key    the key
+     * @return the template, or {@code null} if neither the file nor the jar has it
+     */
+    public @Nullable String raw(@Nullable CommandSender viewer, String key) {
+        Object value = fileFor(viewer).resolved().get(key);
         return value == null || value instanceof List<?> ? null : value.toString();
     }
 
@@ -109,13 +161,27 @@ public class LanguageFile {
     }
 
     /**
+     * Returns the template of {@code key} in {@code viewer}'s language, or {@code fallback} if it is
+     * missing.
+     *
+     * @param viewer   who reads, may be {@code null}
+     * @param key      the key
+     * @param fallback used when missing
+     * @return the template
+     */
+    public String raw(@Nullable CommandSender viewer, String key, String fallback) {
+        String value = raw(viewer, key);
+        return value == null ? fallback : value;
+    }
+
+    /**
      * Returns whether the file or the jar defines {@code key}.
      *
      * @param key the key
      * @return {@code true} if defined
      */
     public boolean has(String key) {
-        return file.resolved().isSet(key);
+        return fileFor(null).resolved().isSet(key);
     }
 
     /**
@@ -125,8 +191,21 @@ public class LanguageFile {
      * @return the lines, empty if missing
      */
     public List<String> rawList(String key) {
-        Object value = file.resolved().get(key);
-        if (value instanceof List<?>) return file.resolved().getStringList(key);
+        return rawList((CommandSender) null, key);
+    }
+
+    /**
+     * Returns the lines of {@code key} in {@code viewer}'s language: the list itself, or a one-element
+     * list for a single string.
+     *
+     * @param viewer who reads, may be {@code null}
+     * @param key    the key
+     * @return the lines, empty if missing
+     */
+    public List<String> rawList(@Nullable CommandSender viewer, String key) {
+        ConfigFile source = fileFor(viewer);
+        Object value = source.resolved().get(key);
+        if (value instanceof List<?>) return source.resolved().getStringList(key);
         return value == null ? new ArrayList<>() : new ArrayList<>(List.of(value.toString()));
     }
 
@@ -136,7 +215,17 @@ public class LanguageFile {
      * @return the prefix, empty if none
      */
     public String prefix() {
-        return prefixPath == null ? "" : raw(prefixPath, "");
+        return prefix(null);
+    }
+
+    /**
+     * Returns the prefix template in {@code viewer}'s language.
+     *
+     * @param viewer who reads, may be {@code null}
+     * @return the prefix, empty if none
+     */
+    public String prefix(@Nullable CommandSender viewer) {
+        return prefixPath == null ? "" : raw(viewer, prefixPath, "");
     }
 
     /**
@@ -179,6 +268,19 @@ public class LanguageFile {
     }
 
     /**
+     * Renders {@code key} in {@code viewer}'s language, without prefix.
+     *
+     * @param viewer who reads; PlaceholderAPI also resolves against them
+     * @param key    the key
+     * @param pairs  alternating tokens and values
+     * @return the component, empty if the key is missing
+     */
+    public Component component(@Nullable CommandSender viewer, String key, Object... pairs) {
+        String template = raw(viewer, key);
+        return template == null ? Component.empty() : render(viewerOf(viewer), template, pairs);
+    }
+
+    /**
      * Renders every line of {@code key} without prefix.
      *
      * @param viewer the player PlaceholderAPI resolves against, may be {@code null}
@@ -188,7 +290,7 @@ public class LanguageFile {
      */
     public List<Component> components(@Nullable OfflinePlayer viewer, String key, Object... pairs) {
         List<Component> result = new ArrayList<>();
-        for (String line : rawList(key)) result.add(render(viewer, line, pairs));
+        for (String line : rawList(Languages.online(viewer), key)) result.add(render(viewer, line, pairs));
         return result;
     }
 
@@ -202,9 +304,10 @@ public class LanguageFile {
      * @return the text, empty if the key is missing or blank
      */
     public String legacy(@Nullable OfflinePlayer viewer, String key, Object... pairs) {
-        String template = raw(key);
+        Player reader = Languages.online(viewer);
+        String template = raw(reader, key);
         if (template == null || template.isEmpty()) return "";
-        return CC.legacy(render(viewer, prefix() + template, pairs));
+        return CC.legacy(render(viewer, prefix(reader) + template, pairs));
     }
 
     /**
@@ -245,9 +348,9 @@ public class LanguageFile {
      */
     public void send(@Nullable CommandSender to, String key, Object... pairs) {
         if (to == null) return;
-        String template = raw(key);
+        String template = raw(to, key);
         if (template == null || template.isBlank()) return;
-        to.sendMessage(render(viewerOf(to), prefix() + template, pairs));
+        to.sendMessage(render(viewerOf(to), prefix(to) + template, pairs));
     }
 
     /**
@@ -270,12 +373,12 @@ public class LanguageFile {
      */
     public void sendLines(@Nullable CommandSender to, String key, Object... pairs) {
         if (to == null) return;
-        if (!(file.resolved().get(key) instanceof List<?>)) {
+        if (!(fileFor(to).resolved().get(key) instanceof List<?>)) {
             send(to, key, pairs);
             return;
         }
         OfflinePlayer viewer = viewerOf(to);
-        for (String line : rawList(key)) to.sendMessage(render(viewer, line, pairs));
+        for (String line : rawList(to, key)) to.sendMessage(render(viewer, line, pairs));
     }
 
     /**
@@ -287,7 +390,7 @@ public class LanguageFile {
      */
     public void actionBar(@Nullable Player player, String key, Object... pairs) {
         if (player == null) return;
-        String template = raw(key);
+        String template = raw(player, key);
         if (template == null || template.isBlank()) return;
         player.sendActionBar(render(player, template, pairs));
     }
@@ -299,15 +402,23 @@ public class LanguageFile {
      * @param pairs alternating tokens and values
      */
     public void broadcast(String key, Object... pairs) {
-        String template = raw(key);
-        if (template == null || template.isBlank()) return;
-        Component message = render(null, prefix() + template, pairs);
-        for (Player player : Bukkit.getOnlinePlayers()) {
-            player.sendMessage(papi ? render(player, prefix() + template, pairs) : message);
-        }
-        Bukkit.getConsoleSender().sendMessage(message);
+        for (Player player : Bukkit.getOnlinePlayers()) send(player, key, pairs);
+        send(Bukkit.getConsoleSender(), key, pairs);
     }
 
+    /**
+     * Sends {@code key} with prefix to every online player and the console, with values worked out for
+     * each of them, so words taken from this file (such as "nobody") are in the language of who reads
+     * them.
+     *
+     * @param key   the key
+     * @param pairs gives the alternating tokens and values for one receiver
+     */
+    public void broadcast(String key, Function<CommandSender, Object[]> pairs) {
+        for (Player player : Bukkit.getOnlinePlayers()) send(player, key, pairs.apply(player));
+        CommandSender console = Bukkit.getConsoleSender();
+        send(console, key, pairs.apply(console));
+    }
 
     /**
      * Sends {@code key} to every online player and the console like {@link #sendLines}: a list is sent
@@ -337,7 +448,8 @@ public class LanguageFile {
     }
 
     /**
-     * Gives {@code manager} the "no permission" and "players only" texts of this file and its format.
+     * Gives {@code manager} the "no permission" and "players only" texts of this file and its format,
+     * each in the language of the sender who gets it.
      *
      * @param manager           the command manager
      * @param noPermissionKey   key of the "no permission" text
@@ -345,9 +457,10 @@ public class LanguageFile {
      */
     public void applyTo(CommandManager manager, String noPermissionKey, String playersOnlyKey) {
         manager.textFormat(format).messages(raw(noPermissionKey), raw(playersOnlyKey));
+        manager.messages(sender -> raw(sender, noPermissionKey), sender -> raw(sender, playersOnlyKey));
     }
 
-    private static OfflinePlayer viewerOf(CommandSender sender) {
+    private static @Nullable OfflinePlayer viewerOf(@Nullable CommandSender sender) {
         return sender instanceof Player player ? player : null;
     }
 }

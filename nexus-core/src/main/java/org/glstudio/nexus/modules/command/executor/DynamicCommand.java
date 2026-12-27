@@ -47,7 +47,7 @@ public class DynamicCommand extends org.bukkit.command.Command {
     @Override
     public boolean execute(@NotNull CommandSender sender, @NotNull String label, String @NotNull [] args) {
         if (!testPermissionSilent(sender)) {
-            sender.sendMessage(manager.render(manager.getNoPermissionMessage()));
+            sender.sendMessage(manager.render(manager.getNoPermissionMessage(sender)));
             return true;
         }
         command.execute(sender, args);

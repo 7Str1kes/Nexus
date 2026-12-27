@@ -19,6 +19,7 @@ import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
 import java.util.function.Consumer;
@@ -62,10 +63,12 @@ public class ConfigFile extends YamlConfiguration {
 
     private volatile File file;
     private volatile String resourcePath;
+    /** Where the jar keeps this file's copy, when it is not at {@link #resourcePath}. */
+    private volatile @Nullable String jarPath;
 
     /** The file re-read with the jar's copy set as its defaults. Built on first use, dropped on reload. */
     private volatile FileConfiguration copy;
-    /** The jar's copy alone. It never changes while the plugin runs, so it is never dropped. */
+    /** The jar's copy alone. Only dropped when {@link #load(String, String, String)} points it elsewhere. */
     private volatile FileConfiguration bundled;
     private volatile boolean bundledLoaded;
 
@@ -85,9 +88,25 @@ public class ConfigFile extends YamlConfiguration {
      * @param fileName   the file name; {@code .yml} is appended if missing
      */
     public ConfigFile(final Plugin plugin, final String folderName, final String fileName) {
+        this(plugin, folderName, fileName, null);
+    }
+
+    /**
+     * Loads {@code folderName/fileName} from the data folder, copying it first from {@code jarPath}
+     * in the jar if it does not exist. The jar's copy at {@code jarPath} is also what missing keys
+     * resolve against: a file kept in one place whose default depends on a setting, such as a menu
+     * whose bundled copy is that of the configured language. Problems are logged rather than thrown.
+     *
+     * @param plugin     the owning plugin
+     * @param folderName sub-folder of the data folder, or {@code null} for the data folder itself
+     * @param fileName   the file name; {@code .yml} is appended if missing
+     * @param jarPath    the path of the copy in the jar, or {@code null} for the same path as on disk
+     */
+    public ConfigFile(final Plugin plugin, final @Nullable String folderName, final String fileName,
+                      final @Nullable String jarPath) {
         this.plugin = plugin;
         try {
-            load(folderName, fileName);
+            load(folderName, fileName, jarPath);
         } catch (IOException | InvalidConfigurationException exception) {
             // Named from the argument rather than the field: the failure may be the reason the
             // field was never assigned, and an NPE here would bury it.
@@ -115,6 +134,20 @@ public class ConfigFile extends YamlConfiguration {
      * @throws InvalidConfigurationException if it is not valid YAML
      */
     public void load(final String folderName, final String fileName) throws IOException, InvalidConfigurationException {
+        load(folderName, fileName, null);
+    }
+
+    /**
+     * (Re)binds this object to a file whose copy in the jar is at {@code jarPath}, and loads it.
+     *
+     * @param folderName sub-folder of the data folder, or {@code null}
+     * @param fileName   the file name; {@code .yml} is appended if missing
+     * @param jarPath    the path of the copy in the jar, or {@code null} for the same path as on disk
+     * @throws IOException                   if the file cannot be created or read
+     * @throws InvalidConfigurationException if it is not valid YAML
+     */
+    public void load(final @Nullable String folderName, final String fileName, final @Nullable String jarPath)
+            throws IOException, InvalidConfigurationException {
         String fileN = fileName.endsWith(".yml") ? fileName : fileName + ".yml";
 
         lock.writeLock().lock();
@@ -130,17 +163,30 @@ public class ConfigFile extends YamlConfiguration {
                 resourcePath = folderName.replace(File.separator, "/") + "/" + fileN;
             }
 
+            String source = jarPath != null ? jarPath : resourcePath;
             if (!file.exists()) {
-                InputStream resource = plugin.getResource(resourcePath);
-                if (resource != null) {
+                InputStream resource = plugin.getResource(source);
+                if (resource == null) {
+                    file.getParentFile().mkdirs();
+                    file.createNewFile();
+                } else if (source.equals(resourcePath)) {
                     resource.close();
                     plugin.saveResource(resourcePath, false);
                 } else {
                     file.getParentFile().mkdirs();
-                    file.createNewFile();
+                    try (InputStream in = resource) {
+                        Files.copy(in, file.toPath());
+                    }
                 }
             }
 
+            if (!Objects.equals(this.jarPath, jarPath)) {
+                synchronized (this) {
+                    this.jarPath = jarPath;
+                    this.bundled = null;
+                    this.bundledLoaded = false;
+                }
+            }
             this.copy = null;
             this.load(file);
         } finally {
@@ -499,7 +545,7 @@ public class ConfigFile extends YamlConfiguration {
         if (bundledLoaded) return bundled;
         synchronized (this) {
             if (bundledLoaded) return bundled;
-            String path = resourcePath;
+            String path = jarPath != null ? jarPath : resourcePath;
             InputStream stream = path == null ? null : plugin.getResource(path);
             if (stream != null) {
                 try (Reader reader = new InputStreamReader(stream, StandardCharsets.UTF_8)) {

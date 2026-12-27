@@ -210,7 +210,7 @@ public final class MenuSupport {
     public static void prompt(ChatInputManager input, LanguageFile messages, Player player, String key, String cancelledKey,
                               Consumer<String> onInput, Runnable onCancel, Object... pairs) {
         input.request(player)
-                .prompt(messages.render(player, messages.prefix() + messages.raw(key, ""), pairs))
+                .prompt(messages.render(player, messages.prefix(player) + messages.raw(player, key, ""), pairs))
                 .cancelWords("cancel", "cancelar")
                 .timeout(INPUT_TIMEOUT)
                 .closeInventory(true)

@@ -108,7 +108,7 @@ public abstract class CommandGroup<C> extends Command {
      * @param subCommand the subcommand they tried
      */
     protected void onNoPermission(CommandSender sender, SubCommand<C> subCommand) {
-        sendMessage(sender, manager.getNoPermissionMessage());
+        sendMessage(sender, manager.getNoPermissionMessage(sender));
     }
 
     /**

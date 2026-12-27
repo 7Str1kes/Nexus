@@ -2,7 +2,7 @@
 
 Nexus es la librería común de los plugins `GL-*` para Paper. No es un plugin: cada plugin la empaqueta (shade) dentro de su jar y usa su propia copia. Como Paper resuelve primero las clases del jar de cada plugin, el estado estático de Nexus (prefijo de consola, mensajes de comandos...) es independiente en cada plugin.
 
-Versión actual: **2.7.0**. Cambios por versión en `CHANGELOG.md`.
+Versión actual: **2.8.0**. Cambios por versión en `CHANGELOG.md`.
 
 ## Índice
 
@@ -41,7 +41,7 @@ Se publica en JitPack como build multimódulo:
 ```toml
 # gradle/libs.versions.toml
 [versions]
-nexus = "v2.7.0"
+nexus = "v2.8.0"
 
 [libraries]
 nexus-core = { module = "com.github.7Str1kes.Nexus:nexus-core", version.ref = "nexus" }
@@ -310,8 +310,39 @@ Zonas horarias: `TimeZones.tryParse(raw)` (vacío = la del servidor; `Optional.e
 
 ## 7. Idioma y placeholders
 
+### Varios idiomas (`lang/` y `lang: player`)
+
+Los mensajes van en `lang/lang_<código>.yml` (el jar trae `lang_en.yml` y `lang_es.yml`) y el `config.yml` dice cuál se usa con `lang`:
+
+- `lang: en`, `lang: es`...: un idioma para todos. Si no existe ese archivo, se usa `en` con un aviso.
+- `lang: player`: cada jugador recibe su idioma. Con GL-Settings, el que eligió (o el que GL-Settings le da); sin GL-Settings, el de su cliente (`es_mx`, luego `es`). Si el plugin no tiene ese idioma, se usa el idioma por defecto de GL-Settings y después `en`. La consola y lo que no tiene lector usan ese idioma por defecto.
+
+Los menús (o cualquier archivo que dependa del idioma) son un `LocalizedFile.inFolder`: con un idioma fijo están donde siempre (`menus/shop.yml`), creados desde la copia del jar en ese idioma; con `lang: player` hay una carpeta por idioma (`menus/es/shop.yml`). Al cambiar `lang` y arrancar o recargar, los archivos se mueven solos de una forma a la otra (`LanguageMigration.arrange`): a `player`, a la carpeta del idioma detectado por sus textos; de vuelta a un idioma, fuera de su carpeta. En el jar, cada menú va en su carpeta de idioma (`src/main/resources/menus/en/shop.yml`, `menus/es/shop.yml`).
+
 ```java
-LanguageFile messages = new LanguageFile(configManager.getLanguageConfig(), TextFormat.MINIMESSAGE)
+// ConfigManager
+this.mainConfig = track(new ConfigFile(plugin, "config.yml"));
+this.languages = track(Languages.of(plugin, mainConfig));      // mueve un language.yml antiguo a lang/
+this.messages = track(LocalizedFile.messages(plugin, languages));
+this.shopMenu = track(LocalizedFile.inFolder(plugin, languages, "menus", "shop.yml"));
+
+// StartupService
+LanguageFile messages = new LanguageFile(configs.getMessages(), TextFormat.MINIMESSAGE).prefixPath("prefix").papi(true);
+
+// Un menú: la copia en el idioma de quien lo abre
+MenuConfig config = MenuSupport.config(plugin.getConfigManager().getShopMenu().of(player));
+```
+
+- `Languages.of` mueve un `language.yml` de una versión anterior a `lang/lang_<idioma detectado>.yml` y escribe ese `lang` en `config.yml` (como texto, con comentario), así nada cambia hasta que el servidor ponga `lang: player`. Un `language.yml` que quede junto a `lang/` va a `backups/`.
+- `ConfigSet.track(LocalizedFile)` mete en `all()` la copia de cada idioma (versiones y validación) y `reload()` vuelve a leer `lang` antes que ellas.
+- `LanguageFile` envía cada mensaje en el idioma de quien lo recibe (`send`, `sendLines`, `actionBar`, las difusiones, `legacy(viewer, ...)`, `components(viewer, ...)`) y tiene `raw(viewer, key)`, `rawList(viewer, key)`, `component(viewer, key, ...)` y `prefix(viewer)`. Sin lector (`raw(key)`, `component(key)`) usa el idioma por defecto. `applyTo(commandManager, ...)` da también los textos de "sin permiso" y "solo jugadores" en el idioma de quien ejecuta el comando (`CommandManager.messages(Function, Function)`).
+- `PlayerLanguages.of(player)` da los idiomas que quiere un jugador; GL-Settings se encuentra por el nombre de su API (`org.glstudio.settings.api.GLSettingsAPI`, con `String language(Player)` y `String defaultLanguage()`), sin compartir clases.
+- `new LanguageFile(ConfigFile, TextFormat)` sigue valiendo para un solo `language.yml`.
+
+### Mensajes
+
+```java
+LanguageFile messages = new LanguageFile(configs.getMessages(), TextFormat.MINIMESSAGE)
         .prefixPath("prefix")
         .papi(true);
 
@@ -319,6 +350,7 @@ messages.send(player, "home.teleported", "{home}", home.getName());   // con pre
 messages.sendLines(sender, "help");                                    // lista, sin prefijo
 messages.actionBar(player, "teleport.countdown", "{seconds}", 3);
 messages.broadcast("event.started");
+messages.broadcast("event.won", viewer -> new Object[]{"{winner}", name != null ? name : messages.raw(viewer, "words.nobody", "-")}); // valores por receptor
 messages.broadcastTo("myplugin.announce.receive", "event.won", "{player}", name); // solo con ese permiso
 messages.broadcastLines("event.summary");                              // anuncio de varias líneas
 Component title = messages.component("menu.title", "{page}", 2);

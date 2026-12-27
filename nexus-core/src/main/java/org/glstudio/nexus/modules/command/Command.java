@@ -173,7 +173,7 @@ public abstract class Command {
      */
     protected boolean requirePlayer(CommandSender sender) {
         if (sender instanceof Player) return true;
-        sendMessage(sender, manager.getPlayersOnlyMessage());
+        sendMessage(sender, manager.getPlayersOnlyMessage(sender));
         return false;
     }
 
@@ -186,7 +186,7 @@ public abstract class Command {
     protected boolean requirePermission(CommandSender sender) {
         if (permission == null || permission.isEmpty()) return true;
         if (sender.hasPermission(permission)) return true;
-        sendMessage(sender, manager.getNoPermissionMessage());
+        sendMessage(sender, manager.getNoPermissionMessage(sender));
         return false;
     }
 

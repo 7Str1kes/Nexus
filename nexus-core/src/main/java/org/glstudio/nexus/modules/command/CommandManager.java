@@ -3,6 +3,7 @@ package org.glstudio.nexus.modules.command;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.command.CommandMap;
+import org.bukkit.command.CommandSender;
 import org.bukkit.command.PluginCommand;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -21,6 +22,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 /**
@@ -47,6 +49,8 @@ public class CommandManager {
     private TextFormat textFormat = TextFormat.LEGACY;
     private String noPermissionMessage;
     private String playersOnlyMessage;
+    private Function<CommandSender, String> noPermissionText = sender -> null;
+    private Function<CommandSender, String> playersOnlyText = sender -> null;
 
     /**
      * Creates the manager of {@code plugin}, working on the server command map.
@@ -114,6 +118,43 @@ public class CommandManager {
         if (noPermission != null && !noPermission.isBlank()) this.noPermissionMessage = noPermission;
         if (playersOnly != null && !playersOnly.isBlank()) this.playersOnlyMessage = playersOnly;
         return this;
+    }
+
+    /**
+     * Sets the shared error texts per sender, such as each player's language. A {@code null} or blank
+     * result falls back to the texts of {@link #messages(String, String)}.
+     *
+     * @param noPermission gives the text sent when a sender lacks a command's permission
+     * @param playersOnly  gives the text sent when the console runs a player-only command
+     * @return this manager
+     */
+    public CommandManager messages(Function<CommandSender, String> noPermission,
+                                   Function<CommandSender, String> playersOnly) {
+        this.noPermissionText = Objects.requireNonNull(noPermission, "noPermission");
+        this.playersOnlyText = Objects.requireNonNull(playersOnly, "playersOnly");
+        return this;
+    }
+
+    /**
+     * Returns the "no permission" text for {@code sender}.
+     *
+     * @param sender who gets it
+     * @return the text for them, or {@link #getNoPermissionMessage()}
+     */
+    public String getNoPermissionMessage(CommandSender sender) {
+        String text = noPermissionText.apply(sender);
+        return text == null || text.isBlank() ? getNoPermissionMessage() : text;
+    }
+
+    /**
+     * Returns the "players only" text for {@code sender}.
+     *
+     * @param sender who gets it
+     * @return the text for them, or {@link #getPlayersOnlyMessage()}
+     */
+    public String getPlayersOnlyMessage(CommandSender sender) {
+        String text = playersOnlyText.apply(sender);
+        return text == null || text.isBlank() ? getPlayersOnlyMessage() : text;
     }
 
     /**
