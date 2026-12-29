@@ -2,7 +2,7 @@
 
 Nexus es la librería común de los plugins `GL-*` para Paper. No es un plugin: cada plugin la empaqueta (shade) dentro de su jar y usa su propia copia. Como Paper resuelve primero las clases del jar de cada plugin, el estado estático de Nexus (prefijo de consola, mensajes de comandos...) es independiente en cada plugin.
 
-Versión actual: **2.8.0**. Cambios por versión en `CHANGELOG.md`.
+Versión actual: **2.9.0**. Cambios por versión en `CHANGELOG.md`.
 
 ## Índice
 
@@ -41,7 +41,7 @@ Se publica en JitPack como build multimódulo:
 ```toml
 # gradle/libs.versions.toml
 [versions]
-nexus = "v2.8.0"
+nexus = "v2.9.0"
 
 [libraries]
 nexus-core = { module = "com.github.7Str1kes.Nexus:nexus-core", version.ref = "nexus" }
@@ -520,7 +520,18 @@ Cualquiera de los tres ítems y el relleno se apagan con `none`.
 
 ### Ítems
 
-Claves de un ítem: `material, amount, name, lore, custom-model-data, glow, unbreakable, item-flags, skull-owner, texture, item-model, slot, slots` (`texture` es el valor Base64 de una piel, como el `basehead-` de DeluxeMenus, y convierte el ítem en una cabeza) (`slots` admite enteros y rangos `"10-16"`). `putGated` sigue la clave `denied-behavior` (`HIDE`, `DISABLE`, `SHOW_DENIED` con `<path>.denied`). `flags` equivale a `item-flags`; ambas aceptan guiones y el valor `ALL`. Los materiales aceptan guiones (`gray-stained-glass-pane`).
+Claves de un ítem: `material, amount, name, lore, custom-model-data, glow, unbreakable, item-flags, skull-owner, texture, item-model, tooltip-style, slot, slots` (`texture` es el valor Base64 de una piel, como el `basehead-` de DeluxeMenus, y convierte el ítem en una cabeza; `tooltip-style` es el estilo del cuadro de descripción, como el `tooltip_style` de DeluxeMenus: `minecraft:legendary`) (`slots` admite enteros y rangos `"10-16"`; `amount` puede ser un token, como `"{level}"`). `putGated` sigue la clave `denied-behavior` (`HIDE`, `DISABLE`, `SHOW_DENIED` con `<path>.denied`). `flags` equivale a `item-flags`; ambas aceptan guiones y el valor `ALL`. Los materiales aceptan guiones (`gray-stained-glass-pane`).
+
+Para un jugador concreto, con líneas que valen por varias y PlaceholderAPI:
+
+```java
+ButtonBuilder button = config.builder("items.level", player, Map.of("{rewards}", lineasDelNivel), "{level}", 5);
+String title = MenuSupport.title(config, player, "Recompensas", "{page}", page);   // título con PlaceholderAPI
+String other = MenuSupport.legacyTitle(player, config.string("page-titles." + page, ""));
+```
+
+Una línea del lore que es exactamente `{rewards}` se sustituye por `lineasDelNivel` (con los pares aplicados), y el
+nombre y el lore resuelven los `%marcadores%` de PlaceholderAPI para ese jugador después de los tokens.
 
 ## 9. Entrada por chat
 
@@ -677,14 +688,14 @@ Formato de las acciones: `[tipo] valor`; una línea sin tipo es un comando de co
 ```java
 ActionRunner actions = new ActionRunner(plugin, executors.ordered("files"));   // usos de [limit] en data/limits.yml
 actions.register("voucher", (player, scope, value) -> give(player, value));     // un tipo propio
-actions.setZone(settings.zone());                                                // para day/week/month
+actions.setZone(settings.zone());                                                // para day/week/month/quarter
 actions.run(player, "npc:" + id, lines, "{npc}", id);                            // CompletableFuture, termina con los [wait]
 actions.close();                                                                 // en el apagado
 ```
 
 - `new ActionRunner(plugin, limites)` acepta cualquier `UsageLimits`; `YamlUsageLimits` es el que se usa por defecto.
 - `accepts(linea)` valida una línea al cargarla, y `ActionRunner.blocks(lineas)` dice si lleva `[block-until-done]`.
-- `Condition.parse("%player_level% >= 10")` (operadores `>=`, `<=`, `>`, `<`, `==`, `!=`, y `=` para texto), `Period.parse("day" | "week" | "month" | "once" | "12h")` y `Schedule.parse(lineas, problems)` (`mon-fri 18:00-22:00`, `22:00-02:00`, `sat,sun`, `day`, `night`) son públicas para usarlas fuera de las acciones.
+- `Condition.parse("%player_level% >= 10")` (operadores `>=`, `<=`, `>`, `<`, `==`, `!=`, y `=` para texto), `Period.parse("day" | "week" | "month" | "quarter" | "once" | "12h")` (`quarter` acaba el 1 de enero, abril, julio u octubre) y `Schedule.parse(lineas, problems)` (`mon-fri 18:00-22:00`, `22:00-02:00`, `sat,sun`, `day`, `night`) son públicas para usarlas fuera de las acciones.
 
 `Cooldowns` lleva las esperas por jugador y clave:
 

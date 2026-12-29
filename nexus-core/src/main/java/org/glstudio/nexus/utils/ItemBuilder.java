@@ -2,8 +2,10 @@ package org.glstudio.nexus.utils;
 
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.TextDecoration;
+import org.bukkit.Bukkit;
 import org.bukkit.Color;
 import org.bukkit.Material;
+import org.bukkit.OfflinePlayer;
 import org.bukkit.enchantments.Enchantment;
 import org.bukkit.inventory.ItemFlag;
 import org.bukkit.inventory.ItemStack;
@@ -407,7 +409,9 @@ public class ItemBuilder {
     }
 
     /**
-     * Sets the owner of a player head; ignored for other items.
+     * Sets the owner of a player head; ignored for other items. A player online, or one the server
+     * already knows, gives the head their whole profile, skin included, as DeluxeMenus does; any other
+     * name is set alone, without looking it up (the client shows the skin it finds, if any).
      *
      * @param owner the owner's name
      * @return this builder
@@ -415,7 +419,13 @@ public class ItemBuilder {
     @SuppressWarnings("deprecation")
     public ItemBuilder setSkullOwner(String owner) {
         if (is.getItemMeta() instanceof SkullMeta im) {
-            im.setOwner(owner);
+            OfflinePlayer known = owner == null ? null : Bukkit.getPlayerExact(owner);
+            if (known == null && owner != null) known = Bukkit.getOfflinePlayerIfCached(owner);
+            if (known != null) {
+                im.setOwningPlayer(known);
+            } else {
+                im.setOwner(owner);
+            }
             is.setItemMeta(im);
         }
         return this;

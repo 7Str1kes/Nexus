@@ -2,6 +2,20 @@
 
 Todas las versiones siguen [Semantic Versioning](https://semver.org/lang/es/). Las etiquetas de git llevan prefijo `v` (`v2.0.0`), que es la versión que se pide a JitPack.
 
+## [2.9.0] — 2026-12-29
+
+### Añadido
+
+- **`tooltip-style`** en los ítems de menú (`MenuConfig`) y **`ButtonBuilder.tooltipStyle(clave)`**: el estilo del cuadro de descripción del ítem, como el `tooltip_style` de DeluxeMenus (`minecraft:legendary` con un paquete de recursos que lo dibuje). En servidores sin esa API se ignora.
+- **`MenuConfig.builder(ruta, jugador, listas, pares)`**: un ítem para un jugador concreto. Una línea del lore que es exactamente una de las claves de `listas` (como `{rewards}`) se convierte en varias líneas, y con PlaceholderAPI el nombre y el lore resuelven sus marcadores para ese jugador después de los tokens (`%plugin_nivel_{id}%`).
+- **`MenuSupport.title(config, jugador, porDefecto, pares)`** y **`MenuSupport.legacyTitle(jugador, título)`**: el título de un menú con PlaceholderAPI del jugador; el segundo para títulos que no salen de `title` (uno por página, por ejemplo).
+- **`amount` con marcadores** en los ítems de menú: `amount: "{level}"` toma el valor del token (un texto que no es un número da 1).
+- **`Period` trimestral**: `quarter` / `quarterly` (`Period.Kind.QUARTER`), hasta el 1 de enero, abril, julio u octubre. Sirve también en `[limit]`.
+
+### Cambiado
+
+- **`skull-owner` / `ItemBuilder.setSkullOwner(nombre)`** pone el perfil completo (con la skin) cuando el jugador está conectado o el servidor ya lo conoce, como hace DeluxeMenus con `head-<nombre>`. Antes solo ponía el nombre y la cabeza salía sin la skin del jugador (o con la textura equivocada en modelos de un paquete de recursos).
+
 ## [2.8.0] — 2026-12-28
 
 ### Añadido

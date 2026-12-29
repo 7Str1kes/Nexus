@@ -3,6 +3,7 @@ package org.glstudio.nexus.modules.menu.config;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.configuration.ConfigurationSection;
+import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemFlag;
 import org.bukkit.inventory.ItemStack;
 import org.glstudio.nexus.modules.menu.button.Button;
@@ -12,6 +13,7 @@ import org.glstudio.nexus.modules.menu.placeholder.Placeholders;
 import org.glstudio.nexus.utils.ConfigFile;
 import org.glstudio.nexus.utils.KeyStyle;
 import org.glstudio.nexus.utils.TextFormat;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -24,10 +26,11 @@ import java.util.Objects;
  * A menu file ({@code menus/*.yml}) read as items, slots and titles.
  *
  * <p>Item sections use the keys {@code material, amount, name, lore, custom-model-data, glow,
- * unbreakable, item-flags, skull-owner, texture, item-model, slot, slots}, spelled in the file's
+ * unbreakable, item-flags, skull-owner, texture, item-model, tooltip-style, slot, slots}, spelled in the file's
  * {@link KeyStyle} ({@code custom-model-data} or {@code CUSTOM_MODEL_DATA}). Names and lore are written
  * in the file's {@link TextFormat}, and every method that builds an item accepts placeholder pairs
- * (see {@link Placeholders#apply(String, Object...)}).
+ * (see {@link Placeholders#apply(String, Object...)}); {@code amount} may be one of them too, such as
+ * {@code "{level}"}.
  *
  * <p>A path without a section, or a section without a slot, simply produces no button. A section the
  * server's file does not have is read from the jar's copy, so an item of the default file is removed
@@ -251,7 +254,11 @@ public final class MenuConfig {
 
         ButtonBuilder builder = ButtonBuilder.of(material(path, Material.STONE));
         String amount = style.resolve(section, "amount");
-        if (section.contains(amount)) builder.amount(section.getInt(amount));
+        if (section.isString(amount)) {
+            builder.amount(parseAmount(Placeholders.apply(section.getString(amount, ""), pairs)));
+        } else if (section.contains(amount)) {
+            builder.amount(section.getInt(amount));
+        }
         String name = style.resolve(section, "name");
         if (section.contains(name)) builder.name(Placeholders.apply(section.getString(name), pairs), format);
         String lore = style.resolve(section, "lore");
@@ -267,6 +274,11 @@ public final class MenuConfig {
         if (section.contains(itemModel)) {
             NamespacedKey key = NamespacedKey.fromString(section.getString(itemModel, "").toLowerCase(Locale.ROOT));
             if (key != null) builder.itemModel(key);
+        }
+        String tooltipStyle = style.resolve(section, "tooltip-style");
+        if (section.contains(tooltipStyle)) {
+            NamespacedKey key = NamespacedKey.fromString(section.getString(tooltipStyle, "").trim().toLowerCase(Locale.ROOT));
+            if (key != null) builder.tooltipStyle(key);
         }
         String texture = style.resolve(section, "texture");
         if (section.contains(texture)) builder.texture(section.getString(texture));
@@ -285,6 +297,55 @@ public final class MenuConfig {
             }
         }
         return builder;
+    }
+
+    /**
+     * Builds an item's button like {@link #builder(String, Object...)}, for one player. A lore line that
+     * is exactly one of the keys of {@code lists} becomes that list's lines (a level's rewards, a
+     * description), and with PlaceholderAPI installed the name and lore resolve its placeholders for
+     * {@code viewer} after the tokens, so a token can sit inside one, as in {@code %plugin_level_{id}%}.
+     *
+     * @param path   the item path
+     * @param viewer the player PlaceholderAPI resolves against, or {@code null} for none
+     * @param lists  tokens that stand for several lines, such as {@code {rewards}}; the pairs apply to
+     *               their lines too
+     * @param pairs  alternating tokens and values
+     * @return the builder; a stone button if the section is missing
+     */
+    public ButtonBuilder builder(String path, @Nullable Player viewer, Map<String, List<String>> lists, Object... pairs) {
+        ButtonBuilder builder = builder(path, pairs);
+        ConfigurationSection section = section(path);
+        if (section == null) return builder;
+        String name = style.resolve(section, "name");
+        if (section.contains(name) && viewer != null) {
+            builder.name(resolve(viewer, Placeholders.apply(section.getString(name), pairs)), format);
+        }
+        String loreKey = style.resolve(section, "lore");
+        if (!section.contains(loreKey)) return builder;
+        List<String> lore = new ArrayList<>();
+        for (String line : section.getStringList(loreKey)) {
+            List<String> expanded = lists.get(line.trim());
+            if (expanded == null) {
+                lore.add(resolve(viewer, Placeholders.apply(line, pairs)));
+            } else {
+                for (String part : expanded) lore.add(resolve(viewer, Placeholders.apply(part, pairs)));
+            }
+        }
+        builder.lore(lore, format);
+        return builder;
+    }
+
+    private String resolve(@Nullable Player viewer, String text) {
+        if (viewer == null) return text;
+        return format == TextFormat.MINIMESSAGE ? Placeholders.papiMiniMessage(viewer, text) : Placeholders.papi(viewer, text);
+    }
+
+    private static int parseAmount(String raw) {
+        try {
+            return Integer.parseInt(raw.trim());
+        } catch (NumberFormatException e) {
+            return 1;
+        }
     }
 
     /**

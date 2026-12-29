@@ -30,6 +30,20 @@ class PeriodTest {
     }
 
     @Test
+    void quartersEndOnTheFirstOfTheNextQuarter() {
+        ZoneId madrid = ZoneId.of("Europe/Madrid");
+        Period quarter = Period.parse("quarterly").orElseThrow();
+        assertEquals(LocalDateTime.of(2027, 1, 1, 0, 0).atZone(madrid).toInstant().toEpochMilli(), end("quarter"),
+                "November is in the last quarter");
+        assertEquals(LocalDateTime.of(2026, 4, 1, 0, 0).atZone(madrid).toInstant().toEpochMilli(),
+                quarter.end(LocalDateTime.of(2026, 1, 1, 0, 0).atZone(madrid)), "its own first moment");
+        assertEquals(LocalDateTime.of(2026, 7, 1, 0, 0).atZone(madrid).toInstant().toEpochMilli(),
+                quarter.end(LocalDateTime.of(2026, 6, 30, 23, 59).atZone(madrid)), "its last moment");
+        assertEquals(LocalDateTime.of(2026, 10, 1, 0, 0).atZone(madrid).toInstant().toEpochMilli(),
+                quarter.end(LocalDateTime.of(2026, 8, 31, 12, 0).atZone(madrid)), "from the 31st of a month");
+    }
+
+    @Test
     void lengthsCountFromNow() {
         long now = NOW.toInstant().toEpochMilli();
         assertEquals(now + 12 * 3_600_000L, end("12h"));

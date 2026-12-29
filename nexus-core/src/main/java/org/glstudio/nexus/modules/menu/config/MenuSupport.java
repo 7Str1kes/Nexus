@@ -12,6 +12,7 @@ import org.glstudio.nexus.utils.ConfigFile;
 import org.glstudio.nexus.utils.KeyStyle;
 import org.glstudio.nexus.utils.LoggerUtils;
 import org.glstudio.nexus.utils.TextFormat;
+import org.jetbrains.annotations.Nullable;
 
 import java.time.Duration;
 import java.util.ArrayList;
@@ -57,6 +58,33 @@ public final class MenuSupport {
      */
     public static String title(MenuConfig config, String fallback, Object... pairs) {
         return CC.legacy(CC.miniMessage(config.title(fallback, pairs)));
+    }
+
+    /**
+     * Returns the title of a menu like {@link #title(MenuConfig, String, Object...)}, with
+     * PlaceholderAPI resolved for the player after the tokens.
+     *
+     * @param config   the menu file
+     * @param viewer   the player who opens it
+     * @param fallback used when the file has no title
+     * @param pairs    alternating tokens and values
+     * @return the title
+     */
+    public static String title(MenuConfig config, @Nullable Player viewer, String fallback, Object... pairs) {
+        return legacyTitle(viewer, config.title(fallback, pairs));
+    }
+
+    /**
+     * Turns a MiniMessage title, its tokens already replaced, into the legacy form the inventory
+     * constructor expects, with PlaceholderAPI resolved for the player. For titles that do not come from
+     * {@code title}, such as one picked per page.
+     *
+     * @param viewer the player who opens the menu, or {@code null} to leave placeholders as written
+     * @param title  the title
+     * @return the title
+     */
+    public static String legacyTitle(@Nullable Player viewer, String title) {
+        return CC.legacy(CC.miniMessage(viewer == null ? title : Placeholders.papiMiniMessage(viewer, title)));
     }
 
     /**

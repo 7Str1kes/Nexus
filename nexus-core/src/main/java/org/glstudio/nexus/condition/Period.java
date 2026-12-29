@@ -11,8 +11,8 @@ import java.util.Optional;
 
 /**
  * How long the uses of a {@code [limit]} last before they start again: {@code once} (never),
- * {@code day}, {@code week} and {@code month} (until the next midnight, Monday or first of the
- * month), or a length such as {@code 30m}, {@code 12h}, {@code 7d} or {@code 1h30m} (as
+ * {@code day}, {@code week}, {@code month} and {@code quarter} (until the next midnight, Monday, first
+ * of the month or first of January, April, July or October), or a length such as {@code 30m}, {@code 12h}, {@code 7d} or {@code 1h30m} (as
  * {@link DurationParser#tryParse(String)} reads it), counted from the first use.
  *
  * @param kind   which of them
@@ -30,6 +30,8 @@ public record Period(Kind kind, Duration length) {
         WEEK,
         /** Until the first of the next month. */
         MONTH,
+        /** Until the first of the next quarter: January, April, July or October. */
+        QUARTER,
         /** A fixed length from the first use. */
         LENGTH
     }
@@ -47,6 +49,7 @@ public record Period(Kind kind, Duration length) {
             case "day", "daily" -> Optional.of(new Period(Kind.DAY, Duration.ZERO));
             case "week", "weekly" -> Optional.of(new Period(Kind.WEEK, Duration.ZERO));
             case "month", "monthly" -> Optional.of(new Period(Kind.MONTH, Duration.ZERO));
+            case "quarter", "quarterly" -> Optional.of(new Period(Kind.QUARTER, Duration.ZERO));
             default -> DurationParser.tryParse(text).filter(length -> !length.isZero() && !length.isNegative())
                     .map(length -> new Period(Kind.LENGTH, length));
         };
@@ -66,6 +69,11 @@ public record Period(Kind kind, Duration length) {
                     .toInstant().toEpochMilli();
             case MONTH -> now.toLocalDate().with(TemporalAdjusters.firstDayOfNextMonth()).atStartOfDay(now.getZone())
                     .toInstant().toEpochMilli();
+            case QUARTER -> {
+                int firstMonth = (now.getMonthValue() - 1) / 3 * 3 + 1;
+                yield now.toLocalDate().withDayOfMonth(1).withMonth(firstMonth).plusMonths(3).atStartOfDay(now.getZone())
+                        .toInstant().toEpochMilli();
+            }
             case LENGTH -> now.toInstant().plus(length).toEpochMilli();
         };
     }

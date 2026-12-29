@@ -428,6 +428,26 @@ public class ButtonBuilder {
     }
 
     /**
+     * Sets the tooltip style: the resource-pack sprites drawn behind and around the item's tooltip
+     * ({@code minecraft:legendary} draws {@code assets/minecraft/textures/gui/sprites/tooltip/legendary_*});
+     * ignored on servers without the tooltip-style API.
+     *
+     * @param key the style key
+     * @return this builder
+     */
+    public ButtonBuilder tooltipStyle(NamespacedKey key) {
+        ItemStack stack = itemBuilder.toItemStack();
+        try {
+            ItemMeta meta = stack.getItemMeta();
+            meta.setTooltipStyle(key);
+            stack.setItemMeta(meta);
+        } catch (Throwable ignored) {
+            // Not supported on this server version: the item keeps the default tooltip.
+        }
+        return this;
+    }
+
+    /**
      * Sets the click handler.
      *
      * @param handler receives the click event; {@code null} for none
