@@ -2,6 +2,14 @@
 
 Todas las versiones siguen [Semantic Versioning](https://semver.org/lang/es/). Las etiquetas de git llevan prefijo `v` (`v2.0.0`), que es la versión que se pide a JitPack.
 
+## [2.10.0] — 2026-12-30
+
+### Añadido
+
+- **`MythicMobsHook`** (`hooks.mythicmobs`): `isPresent()`, `isAvailable()`, `mobType(entity)` (el nombre interno del mob de MythicMobs, o vacío) e `isMythicMob(entity)`. Llega a MythicMobs 5 por reflexión, así que el plugin no lo necesita para compilar ni para arrancar; si falta o su API cambió, todo responde "no es un mob de MythicMobs".
+- **`BlockMarks`** (`utils`): recuerda durante un tiempo algo que pasó a bloques sueltos ("lo colocó un jugador") en los datos persistentes de cada chunk, con `mark`, `has`, `at`, `forget`, `start` y `stop`. Escribe los chunks cambiados cada 30 s y al descargarse, y guarda como mucho 4096 marcas por chunk. Usa el mismo formato que el `BlockTracker` de GL-Jobs.
+- **`MenuConfig.put(botones, ruta, jugador, alClicar, pares)`**: coloca un ítem en todos sus huecos construido para un jugador (con PlaceholderAPI, como `builder(ruta, jugador, listas, pares)`), con un clic que recibe el `InventoryClickEvent`. No coloca nada si el ítem falta, está apagado o no tiene hueco.
+
 ## [2.9.0] — 2026-12-29
 
 ### Añadido

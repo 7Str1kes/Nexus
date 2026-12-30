@@ -4,6 +4,7 @@ import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.entity.Player;
+import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.inventory.ItemFlag;
 import org.bukkit.inventory.ItemStack;
 import org.glstudio.nexus.modules.menu.button.Button;
@@ -21,6 +22,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Consumer;
 
 /**
  * A menu file ({@code menus/*.yml}) read as items, slots and titles.
@@ -371,6 +373,28 @@ public final class MenuConfig {
         List<Integer> slots = slots(path);
         if (slots.isEmpty()) return;
         ButtonBuilder builder = builder(path, pairs);
+        if (onClick != null) builder.onClick(onClick);
+        Button button = builder.build();
+        for (int slot : slots) buttons.put(slot, button);
+    }
+
+    /**
+     * Places an item's button at each of its slots for one player, built like
+     * {@link #builder(String, Player, Map, Object...)} so its name and lore resolve PlaceholderAPI for
+     * them. Nothing is placed if the item is missing, turned off or has no slot.
+     *
+     * @param buttons the menu's buttons
+     * @param path    the item path
+     * @param viewer  the player PlaceholderAPI resolves against, or {@code null} for none
+     * @param onClick the click action, {@code null} for a decorative item
+     * @param pairs   alternating tokens and values
+     */
+    public void put(Map<Integer, Button> buttons, String path, @Nullable Player viewer,
+                    @Nullable Consumer<InventoryClickEvent> onClick, Object... pairs) {
+        if (!has(path)) return;
+        List<Integer> slots = slots(path);
+        if (slots.isEmpty()) return;
+        ButtonBuilder builder = builder(path, viewer, Map.of(), pairs);
         if (onClick != null) builder.onClick(onClick);
         Button button = builder.build();
         for (int slot : slots) buttons.put(slot, button);

@@ -2,7 +2,7 @@
 
 Nexus es la librería común de los plugins `GL-*` para Paper. No es un plugin: cada plugin la empaqueta (shade) dentro de su jar y usa su propia copia. Como Paper resuelve primero las clases del jar de cada plugin, el estado estático de Nexus (prefijo de consola, mensajes de comandos...) es independiente en cada plugin.
 
-Versión actual: **2.9.0**. Cambios por versión en `CHANGELOG.md`.
+Versión actual: **2.10.0**. Cambios por versión en `CHANGELOG.md`.
 
 ## Índice
 
@@ -41,7 +41,7 @@ Se publica en JitPack como build multimódulo:
 ```toml
 # gradle/libs.versions.toml
 [versions]
-nexus = "v2.9.0"
+nexus = "v2.10.0"
 
 [libraries]
 nexus-core = { module = "com.github.7Str1kes.Nexus:nexus-core", version.ref = "nexus" }
@@ -420,6 +420,8 @@ public class HomesMenu extends PaginatedMenu<Home> {
 }
 ```
 
+Para un ítem con PlaceholderAPI del jugador que mira el menú, `put` acepta el jugador y un clic con el evento: `cfg.put(buttons, "items.info", viewer, event -> abrir(), "{nivel}", nivel)`. Como `builder(ruta, jugador, listas, pares)`, resuelve los marcadores de PlaceholderAPI después de los tokens.
+
 `MenuSupport` reúne lo que repetían los menús de los plugins: `config(file)` (un `MenuConfig` con `KeyStyle.ANY` y MiniMessage), `title(config, respaldo, pares...)`, `slots`/`contentSlots` (los huecos de un ítem o del contenido, dentro del tamaño), `icon(item, config, ruta, pares...)` (un ítem del juego con el nombre y la lore del archivo), `pairs(mapa)`/`append(pares, más...)` y `prompt(...)`, que pide un texto por chat con el mensaje de `key` y avisa con `cancelledKey` si se cancela.
 
 Menús en los que el jugador mete ítems (reponer, entregar): `DepositMenu`.
@@ -751,6 +753,33 @@ WorldGuardHook.regionsAt(location); WorldGuardHook.inAny(player, List.of("spawn"
 ```
 
 Sin WorldGuard, `canBuild` devuelve `true`, `denied` e `inAny` devuelven `false` y `state` vacío. Hay que declarar `softdepend: [WorldGuard]`.
+
+`MythicMobsHook` responde por un mob de MythicMobs 5 sin depender de MythicMobs: lo busca por reflexión la primera vez y, si no está o su API cambió, contesta como si el mob fuera normal. Pregunta mientras el mob existe (en `EntityDeathEvent` MythicMobs todavía lo conoce).
+
+```java
+MythicMobsHook.isPresent();                 // MythicMobs activo
+MythicMobsHook.mobType(entity);             // Optional<String>: "SkeletalKnight", o vacío
+MythicMobsHook.isMythicMob(entity);
+MythicMobsHook.reset();                     // vuelve a buscarlo (si se activó después)
+```
+
+Hay que declarar `softdepend: [MythicMobs]`.
+
+### Marcas en bloques
+
+`BlockMarks` recuerda durante un tiempo algo que pasó a un bloque, como que lo colocó un jugador, para que romperlo no cuente en un trabajo o una misión. Las marcas van en los datos persistentes del chunk (`<plugin>:<clave>`), sobreviven a los reinicios y se borran con el chunk. Todo en el hilo principal.
+
+```java
+BlockMarks placed = new BlockMarks(plugin, tasks, "placed", Duration.ofDays(14));
+placed.start();                     // escribe cada 30 s y al descargar chunks
+placed.mark(block);                 // BlockPlaceEvent
+if (placed.has(block)) return;      // BlockBreakEvent: lo colocó un jugador
+placed.forget(block);
+placed.setKeep(Duration.ZERO);      // apagadas (has() siempre false)
+placed.stop();                      // onDisable
+```
+
+Como mucho guarda 4096 marcas por chunk; las más antiguas se van primero.
 
 ### Webhooks de Discord
 
