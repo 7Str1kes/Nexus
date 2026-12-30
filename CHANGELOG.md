@@ -2,6 +2,12 @@
 
 Todas las versiones siguen [Semantic Versioning](https://semver.org/lang/es/). Las etiquetas de git llevan prefijo `v` (`v2.0.0`), que es la versión que se pide a JitPack.
 
+## [2.11.0] — 2026-12-30
+
+### Añadido
+
+- **`AddressKeys`** (`utils`): una clave por conexión para límites como "una cuenta por IP", sin guardar IPs. `of(player)`, `of(InetSocketAddress)` y `of(InetAddress)` devuelven el SHA-256 de la dirección (IPv4 entera, IPv6 por sus primeros 64 bits, el bloque de una casa), o vacío si la dirección no es pública; `isPublic(address)` dice si lo es (no loopback, LAN, enlace local, CGNAT 100.64/10 ni fc00::/7). Una dirección no pública es lo que ve un servidor tras un proxy sin reenvío de IPs, y daría a todos la misma clave.
+
 ## [2.10.0] — 2026-12-30
 
 ### Añadido

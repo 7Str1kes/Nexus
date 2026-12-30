@@ -2,7 +2,7 @@
 
 Nexus es la librería común de los plugins `GL-*` para Paper. No es un plugin: cada plugin la empaqueta (shade) dentro de su jar y usa su propia copia. Como Paper resuelve primero las clases del jar de cada plugin, el estado estático de Nexus (prefijo de consola, mensajes de comandos...) es independiente en cada plugin.
 
-Versión actual: **2.10.0**. Cambios por versión en `CHANGELOG.md`.
+Versión actual: **2.11.0**. Cambios por versión en `CHANGELOG.md`.
 
 ## Índice
 
@@ -41,7 +41,7 @@ Se publica en JitPack como build multimódulo:
 ```toml
 # gradle/libs.versions.toml
 [versions]
-nexus = "v2.10.0"
+nexus = "v2.11.0"
 
 [libraries]
 nexus-core = { module = "com.github.7Str1kes.Nexus:nexus-core", version.ref = "nexus" }
@@ -675,6 +675,9 @@ Players.resolve(name, Players.bukkitLookup(executors.io()))           // online 
 Players.resolve(name, Players.knownLookup(executors.io()));          // solo quien ya entró: una errata no es un desconocido
 Players.resolveNameOrUuid(input, executors.io());                    // un UUID aunque no haya entrado (datos importados)
 Players.isVanished(player); Players.canSee(sender, target); Players.visibleNames(sender);
+
+Optional<String> key = AddressKeys.of(player);                       // "una cuenta por IP" sin guardar la IP
+if (key.isEmpty()) { /* IP no pública (proxy sin reenvío de IPs): no limitar */ }
 
 if (!EventUtils.call(new HomeCreateEvent(player, home))) return;    // una excepción de un listener no veta
 
