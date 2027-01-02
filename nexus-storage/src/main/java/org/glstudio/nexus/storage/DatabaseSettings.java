@@ -8,6 +8,7 @@ import java.io.File;
 import java.sql.SQLException;
 import java.time.Duration;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.Consumer;
 
 /**
@@ -23,6 +24,7 @@ import java.util.function.Consumer;
  * mysql: {host, port, database, username, password, use-ssl, pool-size, extra-parameters}   # also mariadb
  * postgresql: {host, port, database, username, password, use-ssl, pool-size, extra-parameters}
  * mongo: {uri, database}
+ * copy-from: ""           # a database to copy into this one at startup: see DatabaseTransfer
  * </pre>
  *
  * <p>The hosts, database names and extra parameters go through {@link JdbcParameters}: what would change
@@ -108,6 +110,42 @@ public final class DatabaseSettings {
     }
 
     /**
+     * Returns the database named by {@code copy-from}, whose tables {@link DatabaseTransfer} copies into this
+     * one when the plugin starts.
+     *
+     * @return the database to copy from; empty when the key is blank or names no database
+     */
+    public Optional<DatabaseType> copyFrom() {
+        return DatabaseType.parse(rawCopyFrom());
+    }
+
+    /** What {@code copy-from} says, trimmed; {@code ""} when it is not set. */
+    String rawCopyFrom() {
+        String raw = config.getString("copy-from", "");
+        return raw == null ? "" : raw.trim();
+    }
+
+    /**
+     * Returns the file a SQLite or H2 database is kept in, the one {@link #openPool(File)} opens.
+     *
+     * @param dataFolder the plugin's folder
+     * @return the file ({@code <name>.mv.db} for H2); empty for the databases on a server
+     */
+    public Optional<File> localFile(File dataFolder) {
+        File data = fileFolder(dataFolder);
+        return switch (type) {
+            case SQLITE -> Optional.of(new File(data, config.getString("sqlite.file", defaults.file() + ".db")));
+            case H2 -> Optional.of(new File(data, config.getString("h2.file", defaults.file()) + ".mv.db"));
+            default -> Optional.empty();
+        };
+    }
+
+    private File fileFolder(File dataFolder) {
+        String folder = defaults.fileFolder() == null ? "" : defaults.fileFolder();
+        return folder.isBlank() ? dataFolder : new File(dataFolder, folder);
+    }
+
+    /**
      * Returns how long connecting may take.
      *
      * @return 1 to 60 seconds
@@ -144,8 +182,7 @@ public final class DatabaseSettings {
      * @throws IllegalArgumentException if a host or database name is not a plain one
      */
     public HikariDataSource openPool(File dataFolder, JdbcTuning tuning) throws SQLException {
-        String folder = defaults.fileFolder() == null ? "" : defaults.fileFolder();
-        File data = folder.isBlank() ? dataFolder : new File(dataFolder, folder);
+        File data = fileFolder(dataFolder);
         if (!data.exists() && !data.mkdirs()) throw new SQLException("Could not create " + data.getPath());
         PoolOptions options = PoolOptions.named(defaults.pluginName() + "-" + type.id());
         String extra = tuning.urlParameters(type);
@@ -199,11 +236,16 @@ public final class DatabaseSettings {
     }
 
     /**
-     * Connects to Mongo.
+     * Connects to Mongo. A {@code copy-from} in the file is ignored with a warning: {@link DatabaseTransfer}
+     * only copies between SQL databases.
      *
      * @return the connection
      */
     public MongoConnector.Handle connectMongo() {
+        if (!rawCopyFrom().isEmpty()) {
+            LoggerUtils.logWarn("database.yml: copy-from only copies between SQL databases (sqlite, h2, mysql, "
+                    + "mariadb, postgresql); with type mongo nothing was copied.");
+        }
         return MongoConnector.connect(config.getString("mongo.uri", "mongodb://localhost:27017"),
                 config.getString("mongo.database", defaults.database()), timeout());
     }

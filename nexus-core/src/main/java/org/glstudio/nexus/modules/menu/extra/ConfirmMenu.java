@@ -127,6 +127,11 @@ public final class ConfirmMenu extends Menu {
      * and {@link Builder#onCancel(Runnable)}, and replace the display item with
      * {@link Builder#display(ItemStack)} when it shows something of the plugin, such as an item for sale.
      *
+     * <p>Tokens written one by one in the call, with a {@code String} first ({@code "{number}", number}),
+     * make Java pick {@link #fromConfig(MenuManager, Player, MenuConfig, String, Object...)} with the first
+     * token as the section: the dialog then opens empty and titled "Confirm". Pass them as an {@code Object[]},
+     * or call that overload with {@code ""} as the section.
+     *
      * @param manager the plugin's menu manager
      * @param viewer  the player who decides
      * @param config  the menu file

@@ -2,6 +2,14 @@
 
 Todas las versiones siguen [Semantic Versioning](https://semver.org/lang/es/). Las etiquetas de git llevan prefijo `v` (`v2.0.0`), que es la versión que se pide a JitPack.
 
+## [2.12.0] — 2027-01-02
+
+### Añadido
+
+- **`DatabaseTransfer`** (`nexus-storage`) y **`copy-from`** en `database.yml`: pasa los datos de una base de datos a otra al arrancar (SQLite o H2 ↔ MySQL, MariaDB o PostgreSQL). `copyIfRequested(settings, pool, dataFolder)` se llama con las tablas ya creadas y antes de leer nada; copia las tablas y columnas que tienen las dos (sin las de versión de esquema), en una transacción, solo si todas las de destino están vacías (avisa de las tablas con filas que el destino no tiene, `Report.leftOut()`), y coloca los contadores de `id` de PostgreSQL y H2. Un `copy-from` mal puesto o un fallo detienen el arranque del plugin. `copy(origen, tipo, destino, tipo)` hace la copia entre dos `DataSource`.
+- **`DatabaseSettings.copyFrom()`** y **`DatabaseSettings.localFile(dataFolder)`**: la base de datos de `copy-from` y el archivo de SQLite o H2 de los ajustes.
+- **`PermissionValues`** (`utils`): lee secciones `permiso: valor` (`keys`, `ints`, `doubles`) uniendo las claves que Bukkit parte por los puntos (`group.vip: 2` se guardaba como `group` → `vip` y `getKeys(false)` solo daba `group`), y `highest(jugador, valores, porDefecto)` devuelve el mayor que tenga.
+
 ## [2.11.0] — 2026-12-30
 
 ### Añadido

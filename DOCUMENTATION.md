@@ -2,7 +2,7 @@
 
 Nexus es la librería común de los plugins `GL-*` para Paper. No es un plugin: cada plugin la empaqueta (shade) dentro de su jar y usa su propia copia. Como Paper resuelve primero las clases del jar de cada plugin, el estado estático de Nexus (prefijo de consola, mensajes de comandos...) es independiente en cada plugin.
 
-Versión actual: **2.11.0**. Cambios por versión en `CHANGELOG.md`.
+Versión actual: **2.12.0**. Cambios por versión en `CHANGELOG.md`.
 
 ## Índice
 
@@ -41,7 +41,7 @@ Se publica en JitPack como build multimódulo:
 ```toml
 # gradle/libs.versions.toml
 [versions]
-nexus = "v2.11.0"
+nexus = "v2.12.0"
 
 [libraries]
 nexus-core = { module = "com.github.7Str1kes.Nexus:nexus-core", version.ref = "nexus" }
@@ -305,6 +305,18 @@ if (!ConfigFiles.validateAll(configs.all(), (file, error) ->              // ant
     return false;
 }
 ```
+
+Valores por permiso (`permiso: valor`, gana el mayor que tenga el jugador): Bukkit parte las claves por los puntos, así
+que `group.vip: 2` se guarda como una sección `group` con `vip` dentro y `getKeys(false)` solo devuelve `group`.
+`PermissionValues` las vuelve a unir:
+
+```java
+Map<String, Integer> limits = PermissionValues.ints(config.getSection("purchase.max-by-permission"));
+int max = PermissionValues.highest(player, limits, config.getInt("purchase.max", 1));
+for (String permission : PermissionValues.keys(section)) { ... section.getDouble(permission) ... }   // otros valores
+```
+
+`doubles(section)` lee también decimales. En `unknownKeys`, la sección va en los prefijos ignorados.
 
 Zonas horarias: `TimeZones.tryParse(raw)` (vacío = la del servidor; `Optional.empty()` si no es una zona) y `TimeZones.parse(raw, aviso)`, que avisa y usa la del servidor.
 
@@ -899,6 +911,36 @@ JdbcTuning tuning = JdbcTuning.none()
         .pool(DatabaseType.MYSQL, options -> options.minimumIdle(config.getInt("mysql.pool.minimum-idle", 5)));
 HikariDataSource pool = settings.openPool(dataFolder, tuning);
 ```
+
+**Pasar los datos de una base de datos a otra** (`copy-from` en `database.yml`). El administrador pone en `type` la
+base de datos nueva y en `copy-from` la antigua (`sqlite`, `h2`, `mysql`, `mariadb` o `postgresql`, con su sección
+apuntando a ella) y reinicia. El plugin llama a `DatabaseTransfer.copyIfRequested` con su pool ya abierto, **después de
+crear las tablas y antes de leer nada**:
+
+```java
+HikariDataSource pool = settings.openPool(dataFolder);
+repository = new SqlRepository(pool, settings.type(), settings.tablePrefix());   // crea las tablas
+DatabaseTransfer.copyIfRequested(settings, pool, dataFolder);
+```
+
+- Copia las tablas que existen en las dos, salvo las de versión de esquema (las que acaban en `version` o `versions`) y
+  las vacías en el origen, y solo las columnas que tienen las dos. Los tipos se convierten (texto, números, booleanos,
+  fechas, binarios) y, en PostgreSQL y H2, los contadores de `id` se colocan detrás del mayor copiado.
+- Una tabla con filas que la base de datos nueva aún no tiene se salta con un aviso (`Report.leftOut()`): el plugin
+  tiene que crear **todas** sus tablas antes de llamar a la copia, también las que crea un servicio que arranca más
+  tarde.
+- Solo escribe si **todas** las tablas de destino están vacías, y todo en una transacción: si algo falla no queda nada
+  a medias. Por eso, una vez copiado, no vuelve a hacer nada (`Outcome.SKIPPED`, con un aviso para volver a dejar
+  `copy-from: ""`).
+- Una de las dos tiene que ser un archivo (`sqlite` o `h2`): entre dos servidores compartidos podría haber tablas de
+  otros plugins con el mismo nombre. Con `type: mongo` no copia nada y avisa; con `type: yaml` el plugin no abre
+  ninguna base de datos SQL y `copy-from` no se usa.
+- Un `copy-from` mal puesto, un archivo de origen que no existe o un fallo al copiar lanzan `IllegalStateException`:
+  el plugin no arranca sobre una base de datos vacía.
+
+`DatabaseTransfer.copy(origen, tipoOrigen, destino, tipoDestino)` hace la copia entre dos `DataSource` cualesquiera y
+devuelve un `Report` (`outcome`, filas por tabla y `total()`). `settings.copyFrom()` y `settings.localFile(dataFolder)`
+(el archivo de SQLite o H2 de los ajustes) sirven para lo mismo desde el plugin.
 
 `DatabaseMigrations.fromSettingsLayout(file)` y `fromFlatLayout(file)` convierten los `database.yml` antiguos (sección
 `settings`, o `useSSL` y Mongo por partes) al formato común dentro de un paso de `ConfigMigrator`.
